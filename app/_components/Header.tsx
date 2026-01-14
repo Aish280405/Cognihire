@@ -1,9 +1,9 @@
 "use client"
 
-import React from 'react'
 import Image from "next/image"
 import { Button } from '@/components/ui/button'
 import Link from 'next/link'
+import { SignedIn, SignedOut, UserButton } from '@clerk/nextjs'
 
 function Header() {
   return (
@@ -12,11 +12,20 @@ function Header() {
                 <Image src={"/logo.svg"} alt="Logo" width={40} height={40} />
                 <h1 className="text-base font-bold md:text-2xl">Cognihire</h1>
         </div>
-        <Link href="/dashboard">
-          <Button size={'lg'}>
-              Login
-          </Button>
-        </Link>
+        <div className="flex items-center gap-4">
+          <SignedOut>
+            <Link href="/sign-in">
+              <Button size={'lg'}>
+                  Login
+              </Button>
+            </Link>
+          </SignedOut>
+          <SignedIn>
+            <Link href="/dashboard">
+            </Link>
+            <UserButton />
+          </SignedIn>
+        </div>
     </nav>
   )
 }
