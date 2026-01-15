@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import {
   Dialog,
   DialogClose,
@@ -14,6 +14,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import ResumeUpload from './ResumeUpload'
 import JobDescription from './JobDescription'
 function CreateDialog() {
+    const [formData,setFormData]=useState<any>();
+    const onHandleInputChange=(field:string,value:string)=>{
+        setFormData((prevData:any)=>({
+            ...prevData,
+            [field]:value
+        }))
+    }
   return (
     <Dialog>
         <DialogTrigger><Button>+Create Interview</Button></DialogTrigger>
@@ -27,11 +34,18 @@ function CreateDialog() {
                                 <TabsTrigger value="job-des">Job Description</TabsTrigger>
                             </TabsList>
                             <TabsContent value="upload"><ResumeUpload/></TabsContent>
-                            <TabsContent value="job-des"><JobDescription/></TabsContent>
+                            <TabsContent value="job-des"><JobDescription onHandleInputChange={onHandleInputChange}/></TabsContent>
                         </Tabs>
                     </DialogDescription>
                 </DialogHeader>
+                <DialogFooter>
+                    <DialogClose>
+                        <Button variant={'ghost'}>Cancel</Button>
+                    </DialogClose>
+                    <Button>Submit</Button>
+                </DialogFooter>
         </DialogContent>
+
     </Dialog>
   )
 }
