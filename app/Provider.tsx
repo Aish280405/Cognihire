@@ -31,7 +31,3 @@ function Provider({children}:any) {
 }
 
 export default Provider
-
-export const useUserDetailContext = () => {
-  return createContext(UserDetailContext);
-}

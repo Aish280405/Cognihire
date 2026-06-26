@@ -1,5 +1,6 @@
 import { UserButton } from '@clerk/nextjs'
 import Image from 'next/image'
+import Link from 'next/link'
 import React from 'react'
 
 const MenuOption=[
@@ -26,7 +27,9 @@ function AppHeader() {
       <div>
         <ul className='flex gap-5'>
           {MenuOption.map((option,index)=>(
-            <li className='text-lg hover:scale-105 transition-all cursor-pointer'>{option.name}</li>
+            <li key={index} className='text-lg hover:scale-105 transition-all cursor-pointer'>
+              <Link href={option.path}>{option.name}</Link>
+            </li>
           ))}
         </ul>
       </div>
