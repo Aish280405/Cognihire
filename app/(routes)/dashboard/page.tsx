@@ -40,7 +40,7 @@ function Dashboard() {
                   {interview.jobTitle || 'Untitled Interview'}
                 </h3>
                 <p className='text-sm text-gray-500 mt-1'>
-                  {interview.questions.length} questions
+                  {interview.questions.length} questions{interview.mode === 'voice' ? ' · Voice' : ''}
                 </p>
                 <div className='flex justify-between items-center mt-3'>
                   <span className={`text-xs px-2 py-1 rounded-full ${
