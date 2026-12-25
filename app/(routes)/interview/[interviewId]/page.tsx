@@ -1,5 +1,5 @@
 "use client"
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { useQuery, useMutation } from 'convex/react'
 import { api } from '@/convex/_generated/api'
 import { useParams, useRouter } from 'next/navigation'
@@ -7,6 +7,8 @@ import { Id } from '@/convex/_generated/dataModel'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import axios from 'axios'
+import { Keyboard, Mic } from 'lucide-react'
+import VoiceInterview from './_components/VoiceInterview'
 
 function InterviewPage() {
     const params = useParams();
@@ -22,6 +24,37 @@ function InterviewPage() {
     const [answers, setAnswers] = useState<string[]>([]);
     const [submitting, setSubmitting] = useState(false);
     const [showFeedback, setShowFeedback] = useState(false);
+    const [mode, setMode] = useState<'text' | 'voice' | null>(null);
+    const [feedbackError, setFeedbackError] = useState(false);
+    const feedbackRequested = useRef(false);
+
+    // After a voice interview ends, generate feedback from the transcript once.
+    useEffect(() => {
+        if (!interview || interview.mode !== 'voice' || interview.status !== 'completed') return;
+        if (interview.feedback || feedbackRequested.current) return;
+        feedbackRequested.current = true;
+        axios.post('/api/generate_feedback', {
+            questions: interview.questions,
+            transcript: interview.transcript ?? [],
+            jobTitle: interview.jobTitle,
+        })
+            .then((res) => {
+                const total = interview.questions.length;
+                const feedback = (Array.isArray(res.data.feedback) ? res.data.feedback : [])
+                    .map((f: any) => ({
+                        questionIndex: Number(f.questionIndex),
+                        rating: Number(f.rating),
+                        feedback: String(f.feedback ?? ''),
+                    }))
+                    .filter((f: any) => Number.isInteger(f.questionIndex) && f.questionIndex >= 0
+                        && f.questionIndex < total && Number.isFinite(f.rating));
+                return saveFeedback({ interviewId: interviewId as Id<"interviews">, feedback });
+            })
+            .catch((e) => {
+                console.error(e);
+                setFeedbackError(true);
+            });
+    }, [interview, interviewId, saveFeedback]);
 
     if (interview === undefined) {
         return <div className='flex justify-center items-center h-screen'>Loading...</div>;
@@ -87,6 +120,67 @@ function InterviewPage() {
         }
     };
 
+    // Voice interview results
+    if (interview.mode === 'voice' && interview.status === 'completed') {
+        const feedback = [...(interview.feedback ?? [])].sort((a, b) => a.questionIndex - b.questionIndex);
+        const avg = feedback.length
+            ? (feedback.reduce((sum, f) => sum + f.rating, 0) / feedback.length).toFixed(1)
+            : null;
+        const minutes = interview.durationSec ? Math.max(1, Math.round(interview.durationSec / 60)) : null;
+        return (
+            <div className='py-10 px-10 md:px-28 lg:px-44 xl:px-56'>
+                <h2 className='text-3xl font-bold mb-2'>Interview Complete</h2>
+                <p className='text-gray-500 mb-8'>
+                    {interview.jobTitle || 'Interview'} — voice interview{minutes ? `, ${minutes} min` : ''}
+                    {avg ? ` — average rating ${avg}/10` : ''}
+                </p>
+
+                {!interview.feedback ? (
+                    <div className='border rounded-lg p-6 text-gray-500'>
+                        {feedbackError
+                            ? 'We could not generate feedback for this interview. Refresh the page to try again.'
+                            : 'Generating your feedback...'}
+                    </div>
+                ) : (
+                    <div className='space-y-6'>
+                        {feedback.map((f) => (
+                            <div key={f.questionIndex} className='border rounded-lg p-5'>
+                                <h3 className='font-semibold mb-2'>
+                                    {questions[f.questionIndex]?.question ?? `Question ${f.questionIndex + 1}`}
+                                </h3>
+                                <div className='mt-3 bg-green-50 p-3 rounded'>
+                                    <div className='flex items-center gap-2 mb-1'>
+                                        <strong className='text-sm'>Rating:</strong>
+                                        <span className='text-sm font-bold text-green-700'>{f.rating}/10</span>
+                                    </div>
+                                    <p className='text-sm text-gray-700'>{f.feedback}</p>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                )}
+
+                <details className='mt-8 border rounded-lg p-5'>
+                    <summary className='font-semibold cursor-pointer'>Full transcript</summary>
+                    <div className='mt-4 space-y-3 text-sm'>
+                        {(interview.transcript ?? []).map((t, i) => (
+                            <div key={i}>
+                                <span className={`font-medium ${t.role === 'candidate' ? 'text-blue-700' : 'text-gray-800'}`}>
+                                    {t.role === 'candidate' ? 'You' : 'Interviewer'}:
+                                </span>{' '}
+                                <span className='text-gray-700'>{t.text}</span>
+                            </div>
+                        ))}
+                    </div>
+                </details>
+
+                <Button className='mt-8' onClick={() => router.push('/dashboard')}>
+                    Back to Dashboard
+                </Button>
+            </div>
+        );
+    }
+
     // Show feedback view if completed
     if (interview.status === 'completed' || showFeedback) {
         return (
@@ -129,6 +223,52 @@ function InterviewPage() {
                 <Button className='mt-8' onClick={() => router.push('/dashboard')}>
                     Back to Dashboard
                 </Button>
+            </div>
+        );
+    }
+
+    if (mode === null) {
+        return (
+            <div className='py-10 px-10 md:px-28 lg:px-44 xl:px-56'>
+                <h2 className='text-2xl font-bold'>{interview.jobTitle || 'Interview'}</h2>
+                <p className='text-gray-500 mb-8'>{totalQuestions} questions prepared from your resume. How do you want to answer?</p>
+                <div className='grid grid-cols-1 md:grid-cols-2 gap-5'>
+                    <button
+                        onClick={() => setMode('voice')}
+                        className='text-left border rounded-lg p-6 hover:shadow-md transition-all'
+                    >
+                        <Mic className='h-6 w-6 mb-3' />
+                        <h3 className='font-semibold'>Voice interview</h3>
+                        <p className='text-sm text-gray-500 mt-1'>
+                            Talk with an AI interviewer that asks follow-up questions, like a real interview.
+                        </p>
+                    </button>
+                    <button
+                        onClick={() => setMode('text')}
+                        className='text-left border rounded-lg p-6 hover:shadow-md transition-all'
+                    >
+                        <Keyboard className='h-6 w-6 mb-3' />
+                        <h3 className='font-semibold'>Text interview</h3>
+                        <p className='text-sm text-gray-500 mt-1'>
+                            Type your answers to each question at your own pace.
+                        </p>
+                    </button>
+                </div>
+            </div>
+        );
+    }
+
+    if (mode === 'voice') {
+        return (
+            <div className='py-10 px-10 md:px-28 lg:px-44 xl:px-56'>
+                <h2 className='text-2xl font-bold mb-6'>{interview.jobTitle || 'Interview'}</h2>
+                <VoiceInterview
+                    interviewId={interviewId}
+                    jobTitle={interview.jobTitle}
+                    status={interview.status}
+                    transcript={interview.transcript}
+                    onCancel={() => setMode(null)}
+                />
             </div>
         );
     }

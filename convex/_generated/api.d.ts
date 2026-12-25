@@ -10,6 +10,7 @@
 
 import type * as interviews from "../interviews.js";
 import type * as users from "../users.js";
+import type * as voice from "../voice.js";
 
 import type {
   ApiFromModules,
@@ -20,6 +21,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   interviews: typeof interviews;
   users: typeof users;
+  voice: typeof voice;
 }>;
 
 /**

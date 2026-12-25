@@ -20,6 +20,49 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Voice interviews (LiveKit)
+
+Voice interviews have three parts:
+
+- `app/api/livekit-token` checks the Clerk user owns the interview, then issues a LiveKit token that dispatches the `cognihire-interviewer` agent into a new room.
+- `agent/` is a separate Node worker (LiveKit Agents) that runs the conversation: Deepgram (speech-to-text), Gemini (LLM), Cartesia (voice). It writes the transcript to Convex as the interview runs and enforces the time limit.
+- `convex/voice.ts` holds the agent-only functions, protected by a shared `AGENT_SECRET`.
+
+When a session ends, the interview page sends the transcript to `/api/generate_feedback` and saves the ratings.
+
+### Setup
+
+1. Create free accounts: [LiveKit Cloud](https://cloud.livekit.io), [Deepgram](https://console.deepgram.com), [Cartesia](https://play.cartesia.ai).
+2. Generate a shared secret, for example `openssl rand -hex 32`, and set it on Convex:
+   ```bash
+   npx convex env set AGENT_SECRET <secret>
+   ```
+3. Add to the root `.env.local` (LiveKit Cloud > Settings > API keys):
+   ```
+   LIVEKIT_URL=wss://your-project.livekit.cloud
+   LIVEKIT_API_KEY=...
+   LIVEKIT_API_SECRET=...
+   ```
+4. Copy `agent/env.example` to `agent/.env.local` and fill it in. `CONVEX_URL` is the same as `NEXT_PUBLIC_CONVEX_URL`, and `AGENT_SECRET` is the value from step 2.
+5. Run everything locally, each in its own terminal:
+   ```bash
+   npx convex dev
+   npm run dev
+   cd agent && npm install && npm run download-files && npm run dev
+   ```
+
+### Deploy the agent
+
+With the [LiveKit CLI](https://docs.livekit.io/home/cli/) (`brew install livekit-cli`), from `agent/`:
+
+```bash
+lk cloud auth
+lk agent create --secrets-file .env.local   # first time only
+lk agent deploy                              # later updates
+```
+
+LiveKit Cloud injects `LIVEKIT_URL`, `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` itself. Also add the three `LIVEKIT_*` variables to your Vercel project.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

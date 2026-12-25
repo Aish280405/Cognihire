@@ -27,5 +27,15 @@ export default defineSchema({
         }))),
         status:v.string(), // "pending" | "in-progress" | "completed"
         createdAt:v.number(),
+        // Voice interviews
+        mode:v.optional(v.string()), // "text" | "voice"
+        transcript:v.optional(v.array(v.object({
+            role:v.string(), // "interviewer" | "candidate"
+            text:v.string(),
+            ts:v.number(),
+        }))),
+        voiceStartedAt:v.optional(v.number()),
+        voiceRoom:v.optional(v.string()), // LiveKit room of the current voice session
+        durationSec:v.optional(v.number()),
     }).index("by_user", ["userEmail"]),
 })
