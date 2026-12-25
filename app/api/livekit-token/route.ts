@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth, currentUser } from "@clerk/nextjs/server";
-import { ConvexHttpClient } from "convex/browser";
 import { AccessToken, RoomAgentDispatch, RoomConfiguration } from "livekit-server-sdk";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
+import { getConvexForUser } from "@/lib/convexServer";
 
 // Must match agentName in agent/src/main.ts
 const AGENT_NAME = "cognihire-interviewer";
@@ -26,13 +26,12 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: "Missing interviewId" }, { status: 400 });
     }
 
-    const user = await currentUser();
-    const email = user?.primaryEmailAddress?.emailAddress;
-    if (!email) {
+    const convex = await getConvexForUser();
+    if (!convex) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const convex = new ConvexHttpClient(NEXT_PUBLIC_CONVEX_URL);
+    // getInterview runs as this user and returns null unless they own the interview.
     let interview;
     try {
         interview = await convex.query(api.interviews.getInterview, {
@@ -41,13 +40,15 @@ export async function POST(request: NextRequest) {
     } catch {
         return NextResponse.json({ error: "Interview not found" }, { status: 404 });
     }
-
-    if (!interview || interview.userEmail !== email) {
+    if (!interview) {
         return NextResponse.json({ error: "Interview not found" }, { status: 404 });
     }
+
     if (interview.status === "completed") {
         return NextResponse.json({ error: "Interview already completed" }, { status: 409 });
     }
+
+    const user = await currentUser();
 
     // A fresh room per attempt so a stale room is never rejoined.
     const roomName = `interview_${interviewId}_${crypto.randomUUID().slice(0, 8)}`;

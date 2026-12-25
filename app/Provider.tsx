@@ -2,16 +2,18 @@
 import { UserDetailContext } from '@/context/UserDetailContext'
 import { api } from '@/convex/_generated/api'
 import { useUser } from '@clerk/nextjs'
-import { useMutation } from 'convex/react'
+import { useConvexAuth, useMutation } from 'convex/react'
 import React, { createContext, useEffect, useState } from 'react'
 
 function Provider({children}:any) {
   const { user } = useUser();
+  const { isAuthenticated } = useConvexAuth();
   const createUserMutation = useMutation(api.users.CreateNewUser);
   const[userDetail,setUserDetail]=useState<any>();
   useEffect(() => {
-    user && createNewUser();
-  }, [user]);
+    // Wait until Convex has validated the Clerk token.
+    user && isAuthenticated && createNewUser();
+  }, [user, isAuthenticated]);
 
   const createNewUser = async () => {
     if (!user) return;

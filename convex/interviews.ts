@@ -1,9 +1,19 @@
 import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { mutation, query, type MutationCtx } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
+import { ownsInterview, requireIdentity } from "./authHelpers";
+
+async function getOwnedInterview(ctx: MutationCtx, interviewId: Id<"interviews">) {
+    const identity = await requireIdentity(ctx);
+    const interview = await ctx.db.get(interviewId);
+    if (!interview || !ownsInterview(interview, identity)) {
+        throw new Error("Interview not found");
+    }
+    return interview;
+}
 
 export const createInterview = mutation({
     args: {
-        userEmail: v.string(),
         jobTitle: v.optional(v.string()),
         jobDescription: v.optional(v.string()),
         questions: v.array(v.object({
@@ -13,8 +23,10 @@ export const createInterview = mutation({
         })),
     },
     handler: async (ctx, args) => {
+        const identity = await requireIdentity(ctx);
         const interviewId = await ctx.db.insert("interviews", {
-            userEmail: args.userEmail,
+            userId: identity.subject,
+            userEmail: identity.email,
             jobTitle: args.jobTitle,
             jobDescription: args.jobDescription,
             questions: args.questions,
@@ -26,21 +38,34 @@ export const createInterview = mutation({
 });
 
 export const getUserInterviews = query({
-    args: { userEmail: v.string() },
-    handler: async (ctx, args) => {
-        const interviews = await ctx.db
+    args: {},
+    handler: async (ctx) => {
+        const identity = await requireIdentity(ctx);
+        const owned = await ctx.db
             .query("interviews")
-            .withIndex("by_user", (q) => q.eq("userEmail", args.userEmail))
-            .order("desc")
+            .withIndex("by_userId", (q) => q.eq("userId", identity.subject))
             .collect();
-        return interviews;
+
+        // Interviews created before userId existed, matched by email.
+        const legacy = identity.email
+            ? (await ctx.db
+                .query("interviews")
+                .withIndex("by_user", (q) => q.eq("userEmail", identity.email))
+                .collect()
+              ).filter((i) => !i.userId)
+            : [];
+
+        return [...owned, ...legacy].sort((a, b) => b.createdAt - a.createdAt);
     },
 });
 
 export const getInterview = query({
     args: { interviewId: v.id("interviews") },
     handler: async (ctx, args) => {
-        return await ctx.db.get(args.interviewId);
+        const identity = await requireIdentity(ctx);
+        const interview = await ctx.db.get(args.interviewId);
+        if (!interview || !ownsInterview(interview, identity)) return null;
+        return interview;
     },
 });
 
@@ -53,8 +78,10 @@ export const submitAnswers = mutation({
         })),
     },
     handler: async (ctx, args) => {
+        await getOwnedInterview(ctx, args.interviewId);
         await ctx.db.patch(args.interviewId, {
             answers: args.answers,
+            mode: "text",
             status: "completed",
         });
     },
@@ -70,6 +97,7 @@ export const saveFeedback = mutation({
         })),
     },
     handler: async (ctx, args) => {
+        await getOwnedInterview(ctx, args.interviewId);
         await ctx.db.patch(args.interviewId, {
             feedback: args.feedback,
         });

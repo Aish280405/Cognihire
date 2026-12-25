@@ -3,12 +3,14 @@ import { v } from "convex/values"
 
 export default defineSchema({
     UserTable:defineTable({
+        userId:v.optional(v.string()), // Clerk user ID (identity.subject)
         name:v.string(),
         imageUrl:v.string(),
         email:v.string(),
-    }),
+    }).index("by_userId", ["userId"]),
     interviews:defineTable({
-        userEmail:v.string(),
+        userId:v.optional(v.string()), // Clerk user ID; missing on interviews created before auth
+        userEmail:v.optional(v.string()),
         jobTitle:v.optional(v.string()),
         jobDescription:v.optional(v.string()),
         questions:v.array(v.object({
@@ -37,5 +39,5 @@ export default defineSchema({
         voiceStartedAt:v.optional(v.number()),
         voiceRoom:v.optional(v.string()), // LiveKit room of the current voice session
         durationSec:v.optional(v.number()),
-    }).index("by_user", ["userEmail"]),
+    }).index("by_user", ["userEmail"]).index("by_userId", ["userId"]),
 })

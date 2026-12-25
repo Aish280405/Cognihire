@@ -1,6 +1,6 @@
 "use client"
 import React, { useEffect, useRef, useState } from 'react'
-import { useQuery, useMutation } from 'convex/react'
+import { useConvexAuth, useQuery, useMutation } from 'convex/react'
 import { api } from '@/convex/_generated/api'
 import { useParams, useRouter } from 'next/navigation'
 import { Id } from '@/convex/_generated/dataModel'
@@ -14,9 +14,11 @@ function InterviewPage() {
     const params = useParams();
     const router = useRouter();
     const interviewId = params.interviewId as string;
-    const interview = useQuery(api.interviews.getInterview, {
-        interviewId: interviewId as Id<"interviews">
-    });
+    const { isAuthenticated } = useConvexAuth();
+    const interview = useQuery(
+        api.interviews.getInterview,
+        isAuthenticated ? { interviewId: interviewId as Id<"interviews"> } : "skip"
+    );
     const submitAnswers = useMutation(api.interviews.submitAnswers);
     const saveFeedback = useMutation(api.interviews.saveFeedback);
 

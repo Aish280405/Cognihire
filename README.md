@@ -20,6 +20,23 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Auth (Clerk + Convex)
+
+Convex functions read the signed-in user from the verified Clerk token (`ctx.auth`), never from arguments. Interviews are owned by the Clerk user ID (`userId`). Older interviews without a `userId` are matched by the `email` claim.
+
+One-time setup per Clerk instance:
+
+1. In the Clerk Dashboard, open [Convex integration setup](https://dashboard.clerk.com/apps/setup/convex) and select **Activate Convex integration**.
+2. In Clerk Dashboard > **Sessions** > **Claims**, add the email claim so older interviews stay visible:
+   ```json
+   { "email": "{{user.primary_email_address}}" }
+   ```
+3. Set the Clerk Frontend API URL on Convex (already done for the dev deployment):
+   ```bash
+   npx convex env set CLERK_JWT_ISSUER_DOMAIN https://<your-instance>.clerk.accounts.dev
+   ```
+   For production, use `npx convex env --prod set ...` with the `https://clerk.<your-domain>` URL, then `npx convex deploy`.
+
 ## Voice interviews (LiveKit)
 
 Voice interviews have three parts:

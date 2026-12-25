@@ -4,17 +4,16 @@ import { useUser } from '@clerk/nextjs'
 import React from 'react'
 import Empty from './Empty';
 import CreateDialog from '../_components/CreateDialog';
-import { useQuery } from 'convex/react';
+import { useConvexAuth, useQuery } from 'convex/react';
 import { api } from '@/convex/_generated/api';
 import Link from 'next/link';
 
 function Dashboard() {
   const { user } = useUser();
+  const { isAuthenticated } = useConvexAuth();
   const interviewList = useQuery(
     api.interviews.getUserInterviews,
-    user?.primaryEmailAddress?.emailAddress
-      ? { userEmail: user.primaryEmailAddress.emailAddress }
-      : "skip"
+    isAuthenticated ? {} : "skip"
   );
 
   return (

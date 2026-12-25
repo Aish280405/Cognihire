@@ -1,16 +1,35 @@
 import { NextRequest, NextResponse } from "next/server";
+import { auth } from "@clerk/nextjs/server";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
 
-export async function POST(request: NextRequest) {
-    const formData = await request.formData();
-    const file = formData.get("file") as File;
-    const jobTitle = formData.get("jobTitle") as string | null;
-    const jobDescription = formData.get("jobDescription") as string | null;
+const MAX_FILE_BYTES = 5 * 1024 * 1024;
+const MAX_JOB_TITLE_CHARS = 200;
+const MAX_JOB_DESCRIPTION_CHARS = 10_000;
 
-    if (!file) {
+export async function POST(request: NextRequest) {
+    const { userId } = await auth();
+    if (!userId) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const formData = await request.formData().catch(() => null);
+    if (!formData) {
+        return NextResponse.json({ error: "Invalid form data" }, { status: 400 });
+    }
+    const file = formData.get("file");
+    const jobTitle = (formData.get("jobTitle") as string | null)?.slice(0, MAX_JOB_TITLE_CHARS) ?? null;
+    const jobDescription = (formData.get("jobDescription") as string | null)?.slice(0, MAX_JOB_DESCRIPTION_CHARS) ?? null;
+
+    if (!(file instanceof File)) {
         return NextResponse.json({ error: "No file provided" }, { status: 400 });
+    }
+    if (file.size > MAX_FILE_BYTES) {
+        return NextResponse.json({ error: "Resume must be 5 MB or smaller" }, { status: 413 });
+    }
+    if (file.type !== "application/pdf") {
+        return NextResponse.json({ error: "Resume must be a PDF" }, { status: 400 });
     }
 
     try {
