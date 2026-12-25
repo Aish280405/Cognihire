@@ -1,14 +1,38 @@
 import { NextRequest, NextResponse } from "next/server";
+import { auth } from "@clerk/nextjs/server";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
 
+// Generous caps for a 20-minute interview; they stop oversized requests from running up Gemini costs.
+const MAX_QUESTIONS = 30;
+const MAX_TRANSCRIPT_ENTRIES = 600;
+const MAX_BODY_CHARS = 200_000;
+
 export async function POST(request: NextRequest) {
-    const { questions, answers, transcript, jobTitle } = await request.json();
+    const { userId } = await auth();
+    if (!userId) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const raw = await request.text();
+    if (raw.length > MAX_BODY_CHARS) {
+        return NextResponse.json({ error: "Request too large" }, { status: 413 });
+    }
+    let parsed: any;
+    try {
+        parsed = JSON.parse(raw);
+    } catch {
+        return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+    }
+    const { questions, answers, transcript, jobTitle } = parsed ?? {};
 
     const isVoice = Array.isArray(transcript);
-    if (!questions || (!answers && !isVoice)) {
+    if (!Array.isArray(questions) || (!Array.isArray(answers) && !isVoice)) {
         return NextResponse.json({ error: "Missing data" }, { status: 400 });
+    }
+    if (questions.length > MAX_QUESTIONS || (isVoice && transcript.length > MAX_TRANSCRIPT_ENTRIES)) {
+        return NextResponse.json({ error: "Request too large" }, { status: 413 });
     }
 
     try {

@@ -42,3 +42,7 @@ next-env.d.ts
 
 # clerk configuration (can include secrets)
 /.clerk/
+
+# personal setup checklist and its Kiro steering rule
+/SETUP_TODO.md
+/.kiro/steering/setup-todo.md

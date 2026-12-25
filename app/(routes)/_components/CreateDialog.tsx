@@ -37,7 +37,7 @@ function CreateDialog() {
     }
 
     const onSubmit = async () => {
-        if (!files || !user?.primaryEmailAddress?.emailAddress) return;
+        if (!files || !user) return;
         setLoading(true);
         const data = new FormData();
         data.append("file", files);
@@ -49,7 +49,6 @@ function CreateDialog() {
 
             // Save to Convex
             const interviewId = await createInterview({
-                userEmail: user.primaryEmailAddress.emailAddress,
                 jobTitle: formData?.jobTitle,
                 jobDescription: formData?.jobDescription,
                 questions: questions,
