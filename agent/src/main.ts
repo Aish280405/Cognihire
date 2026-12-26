@@ -6,6 +6,7 @@ import { ConvexHttpClient } from 'convex/browser';
 import { anyApi } from 'convex/server';
 import dotenv from 'dotenv';
 import { fileURLToPath } from 'node:url';
+import { createQuestionTracker } from './progress.ts';
 import { type InterviewContext, WRAP_UP_NOTE, buildInstructions } from './prompt.ts';
 
 dotenv.config({ path: '.env.local' });
@@ -102,16 +103,33 @@ export default defineAgent({
       },
     });
 
+    // Published to the browser as participant attributes for the progress bar and timer.
+    const tracker = createQuestionTracker(interview.questions.map((q) => q.question));
+    const publishAttributes = () =>
+      ctx.room.localParticipant
+        ?.setAttributes({
+          'cognihire.max_minutes': String(MAX_MINUTES),
+          'cognihire.question': String(tracker.current),
+        })
+        .catch((err) => logger.warn({ err }, 'failed to set attributes'));
+
     session.on(voice.AgentSessionEventTypes.ConversationItemAdded, (ev) => {
       const item = ev.item;
       if (!(item instanceof llm.ChatMessage)) return;
       if (item.role !== 'user' && item.role !== 'assistant') return;
       const text = item.textContent?.trim();
       if (!text) return;
+      let tag: string | undefined;
+      if (item.role === 'assistant') {
+        const seen = tracker.observe(text);
+        tag = seen.tag;
+        if (seen.changed) publishAttributes();
+      }
       const entry = {
         role: item.role === 'user' ? 'candidate' : 'interviewer',
         text,
         ts: Date.now(),
+        ...(tag ? { tag } : {}),
       };
       enqueue(() => convex.mutation(anyApi.voice.appendTranscript, { interviewId, agentSecret, room, entry }));
     });
@@ -142,6 +160,7 @@ export default defineAgent({
 
     await session.start({ agent, room: ctx.room });
     await ctx.connect();
+    publishAttributes();
 
     session.generateReply({
       instructions: `Greet the candidate${candidateName ? ` by name (${candidateName})` : ''}, introduce yourself as their Cognihire interviewer, say the interview will take up to ${MAX_MINUTES} minutes and they can ask you to repeat a question anytime. Then ask the first question.`,

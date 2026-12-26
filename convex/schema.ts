@@ -1,5 +1,6 @@
 import { defineTable, defineSchema } from "convex/server"
 import { v } from "convex/values"
+import { feedbackItemValidator, questionValidator, reportValidator, transcriptEntryValidator } from "./validators"
 
 export default defineSchema({
     UserTable:defineTable({
@@ -13,31 +14,21 @@ export default defineSchema({
         userEmail:v.optional(v.string()),
         jobTitle:v.optional(v.string()),
         jobDescription:v.optional(v.string()),
-        questions:v.array(v.object({
-            question:v.string(),
-            type:v.string(),
-            difficulty:v.string(),
-        })),
+        questions:v.array(questionValidator),
         answers:v.optional(v.array(v.object({
             questionIndex:v.number(),
             answer:v.string(),
         }))),
-        feedback:v.optional(v.array(v.object({
-            questionIndex:v.number(),
-            rating:v.number(),
-            feedback:v.string(),
-        }))),
+        feedback:v.optional(v.array(feedbackItemValidator)),
+        report:v.optional(reportValidator), // overall score, skills, strengths, improvements
         status:v.string(), // "pending" | "in-progress" | "completed"
         createdAt:v.number(),
+        completedAt:v.optional(v.number()),
         // Voice interviews
         mode:v.optional(v.string()), // "text" | "voice"
-        transcript:v.optional(v.array(v.object({
-            role:v.string(), // "interviewer" | "candidate"
-            text:v.string(),
-            ts:v.number(),
-        }))),
+        transcript:v.optional(v.array(transcriptEntryValidator)),
         voiceStartedAt:v.optional(v.number()),
         voiceRoom:v.optional(v.string()), // LiveKit room of the current voice session
-        durationSec:v.optional(v.number()),
+        durationSec:v.optional(v.number()), // voice: session length; text: time from start to submit
     }).index("by_user", ["userEmail"]).index("by_userId", ["userId"]),
 })

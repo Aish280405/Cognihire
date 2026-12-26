@@ -1,16 +1,18 @@
-import { Button } from '@/components/ui/button'
-import Image from 'next/image'
-import React from 'react'
-import CreateDialog from '../_components/CreateDialog'
+import { Button } from "@/components/ui/button";
+import { Orb } from "@/components/brand/Orb";
+import CreateDialog from "../_components/CreateDialog";
 
-function Empty() {
+export default function Empty() {
   return (
-    <div className='mt-10 flex flex-col items-center gap-5 border border-dashed border-gray-300 bg-gray-50 rounded-md py-20'>
-        <Image src={'/nointerview.jpg'} alt='emptyState' width={300} height={200}/>
-        <h2 className='mt-2 text-lg text-gray-500'>You do not have any interview created</h2>
-        <CreateDialog />
+    <div className="flex flex-col items-center rounded-[32px] border-2 border-dashed border-border bg-card/60 px-6 py-14 text-center">
+      <Orb size={64} state="listening" halo="sky" />
+      <h3 className="font-display -mt-2 text-2xl">No interviews yet</h3>
+      <p className="mt-2 max-w-sm text-[15px] text-muted-foreground">
+        Upload your resume and we’ll plan your first mock interview. It takes about 20 minutes.
+      </p>
+      <div className="mt-6">
+        <CreateDialog trigger={<Button variant="coral">Create your first interview →</Button>} />
+      </div>
     </div>
-  )
+  );
 }
-
-export default Empty

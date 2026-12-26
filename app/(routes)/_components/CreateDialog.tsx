@@ -1,96 +1,169 @@
-"use client"
-import React, { useState } from 'react'
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog"
-import { Button } from '@/components/ui/button'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import ResumeUpload from './ResumeUpload'
-import JobDescription from './JobDescription'
-import axios from 'axios'
-import { useMutation } from 'convex/react'
-import { api } from '@/convex/_generated/api'
-import { useUser } from '@clerk/nextjs'
-import { useRouter } from 'next/navigation'
+"use client";
 
-function CreateDialog() {
-    const [formData, setFormData] = useState<any>();
-    const [files, setFiles] = useState<File | null>();
-    const [loading, setLoading] = useState(false);
-    const [open, setOpen] = useState(false);
-    const createInterview = useMutation(api.interviews.createInterview);
-    const { user } = useUser();
-    const router = useRouter();
+import { useEffect, useState, type ReactNode } from "react";
+import axios from "axios";
+import { useMutation } from "convex/react";
+import { useRouter } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
+import { api } from "@/convex/_generated/api";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Orb } from "@/components/brand/Orb";
+import { ResumeDrop } from "./ResumeDrop";
+import { cn } from "@/lib/utils";
 
-    const onHandleInputChange = (field: string, value: string) => {
-        setFormData((prevData: any) => ({
-            ...prevData,
-            [field]: value
-        }))
+const LOADING_LINES = ["Reading your resume…", "Picking out your strongest projects…", "Planning ten questions…", "Almost ready…"];
+
+export default function CreateDialog({
+  trigger,
+  preferredMode,
+}: {
+  trigger: ReactNode;
+  preferredMode?: "voice" | "text";
+}) {
+  const [open, setOpen] = useState(false);
+  const [step, setStep] = useState<1 | 2>(1);
+  const [file, setFile] = useState<File | null>(null);
+  const [jobTitle, setJobTitle] = useState("");
+  const [jobDescription, setJobDescription] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [line, setLine] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const createInterview = useMutation(api.interviews.createInterview);
+  const router = useRouter();
+
+  useEffect(() => {
+    if (!loading) return;
+    setLine(0);
+    const id = setInterval(() => setLine((l) => Math.min(l + 1, LOADING_LINES.length - 1)), 3500);
+    return () => clearInterval(id);
+  }, [loading]);
+
+  const reset = () => {
+    setStep(1);
+    setFile(null);
+    setJobTitle("");
+    setJobDescription("");
+    setError(null);
+  };
+
+  const onSubmit = async () => {
+    if (!file) return;
+    setLoading(true);
+    setError(null);
+    const data = new FormData();
+    data.append("file", file);
+    if (jobTitle.trim()) data.append("jobTitle", jobTitle.trim());
+    if (jobDescription.trim()) data.append("jobDescription", jobDescription.trim());
+    try {
+      const res = await axios.post("/api/generate_interview_ques", data);
+      const interviewId = await createInterview({
+        jobTitle: jobTitle.trim() || undefined,
+        jobDescription: jobDescription.trim() || undefined,
+        questions: res.data.questions,
+      });
+      setOpen(false);
+      reset();
+      router.push(`/interview/${interviewId}${preferredMode ? `?mode=${preferredMode}` : ""}`);
+    } catch (e: any) {
+      console.error(e);
+      setError(e?.response?.data?.error || "Something went wrong while planning your questions. Please try again.");
+    } finally {
+      setLoading(false);
     }
+  };
 
-    const onSubmit = async () => {
-        if (!files || !user) return;
-        setLoading(true);
-        const data = new FormData();
-        data.append("file", files);
-        if (formData?.jobTitle) data.append("jobTitle", formData.jobTitle);
-        if (formData?.jobDescription) data.append("jobDescription", formData.jobDescription);
-        try {
-            const res = await axios.post('/api/generate_interview_ques', data)
-            const questions = res.data.questions;
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        if (loading) return;
+        setOpen(o);
+        if (!o) reset();
+      }}
+    >
+      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      <DialogContent className="sm:max-w-xl" showCloseButton={!loading}>
+        {loading ? (
+          <div className="flex flex-col items-center py-6 text-center">
+            <Orb size={70} state="thinking" />
+            <DialogTitle className="mt-2">{LOADING_LINES[line]}</DialogTitle>
+            <DialogDescription className="mt-2">This usually takes 10–20 seconds.</DialogDescription>
+          </div>
+        ) : (
+          <>
+            <DialogHeader>
+              <div className="flex items-center gap-2">
+                {[1, 2].map((n) => (
+                  <span key={n} className={cn("h-1.5 w-10 rounded-full", n <= step ? "bg-coral" : "bg-border")} />
+                ))}
+                <span className="ml-2 font-mono text-[11px] tracking-[0.15em] text-subtle">STEP {step} OF 2</span>
+              </div>
+              <DialogTitle className="mt-3">{step === 1 ? "Upload your resume" : "What role is this for?"}</DialogTitle>
+              <DialogDescription>
+                {step === 1
+                  ? "We’ll use it to plan questions that fit your experience. The file itself isn’t stored."
+                  : "Optional, but the questions get much sharper with a job title and description."}
+              </DialogDescription>
+            </DialogHeader>
 
-            // Save to Convex
-            const interviewId = await createInterview({
-                jobTitle: formData?.jobTitle,
-                jobDescription: formData?.jobDescription,
-                questions: questions,
-            });
+            {step === 1 ? (
+              <ResumeDrop file={file} onFile={setFile} onError={setError} />
+            ) : (
+              <div className="space-y-4">
+                <div>
+                  <label htmlFor="jobTitle" className="mb-2 block text-[13.5px] font-semibold">
+                    Job title
+                  </label>
+                  <Input
+                    id="jobTitle"
+                    placeholder="e.g. Software Engineer Intern"
+                    value={jobTitle}
+                    maxLength={200}
+                    onChange={(e) => setJobTitle(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="jobDescription" className="mb-2 block text-[13.5px] font-semibold">
+                    Job description <span className="font-normal text-subtle">(optional)</span>
+                  </label>
+                  <Textarea
+                    id="jobDescription"
+                    placeholder="Paste the job description here"
+                    className="h-40"
+                    value={jobDescription}
+                    maxLength={10000}
+                    onChange={(e) => setJobDescription(e.target.value)}
+                  />
+                </div>
+              </div>
+            )}
 
-            setOpen(false);
-            router.push(`/interview/${interviewId}`);
-        } catch (e) {
-            console.error(e);
-        } finally {
-            setLoading(false);
-        }
-    }
+            {error && <p className="rounded-2xl bg-coral-soft px-4 py-3 text-[13.5px] text-coral-ink">{error}</p>}
 
-    return (
-        <Dialog open={open} onOpenChange={setOpen}>
-            <DialogTrigger asChild><Button>+Create Interview</Button></DialogTrigger>
-            <DialogContent className='min-w-3xl'>
-                <DialogHeader>
-                    <DialogTitle>Please submit the following details</DialogTitle>
-                    <DialogDescription>
-                        <Tabs defaultValue="upload" className="w-full mt-5">
-                            <TabsList>
-                                <TabsTrigger value="upload">Resume Upload</TabsTrigger>
-                                <TabsTrigger value="job-des">Job Description</TabsTrigger>
-                            </TabsList>
-                            <TabsContent value="upload"><ResumeUpload setFiles={(files: File) => setFiles(files)} /></TabsContent>
-                            <TabsContent value="job-des"><JobDescription onHandleInputChange={onHandleInputChange} /></TabsContent>
-                        </Tabs>
-                    </DialogDescription>
-                </DialogHeader>
-                <DialogFooter>
-                    <DialogClose asChild>
-                        <Button variant={'ghost'}>Cancel</Button>
-                    </DialogClose>
-                    <Button onClick={onSubmit} disabled={loading || !files}>
-                        {loading ? 'Generating...' : 'Submit'}
-                    </Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
-    )
+            <div className="flex items-center justify-between gap-3 pt-1">
+              {step === 2 ? (
+                <Button variant="ghost" onClick={() => setStep(1)}>
+                  <ArrowLeft /> Back
+                </Button>
+              ) : (
+                <span />
+              )}
+              {step === 1 ? (
+                <Button onClick={() => setStep(2)} disabled={!file}>
+                  Continue →
+                </Button>
+              ) : (
+                <Button variant="coral" onClick={onSubmit}>
+                  Plan my questions →
+                </Button>
+              )}
+            </div>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
 }
-
-export default CreateDialog

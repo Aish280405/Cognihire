@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { mutation, query, type MutationCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { ownsInterview, requireIdentity } from "./authHelpers";
+import { feedbackItemValidator, questionValidator, reportValidator } from "./validators";
 
 async function getOwnedInterview(ctx: MutationCtx, interviewId: Id<"interviews">) {
     const identity = await requireIdentity(ctx);
@@ -9,18 +10,14 @@ async function getOwnedInterview(ctx: MutationCtx, interviewId: Id<"interviews">
     if (!interview || !ownsInterview(interview, identity)) {
         throw new Error("Interview not found");
     }
-    return interview;
+    return { interview, identity };
 }
 
 export const createInterview = mutation({
     args: {
         jobTitle: v.optional(v.string()),
         jobDescription: v.optional(v.string()),
-        questions: v.array(v.object({
-            question: v.string(),
-            type: v.string(),
-            difficulty: v.string(),
-        })),
+        questions: v.array(questionValidator),
     },
     handler: async (ctx, args) => {
         const identity = await requireIdentity(ctx);
@@ -34,6 +31,23 @@ export const createInterview = mutation({
             createdAt: Date.now(),
         });
         return interviewId;
+    },
+});
+
+// Starts a fresh attempt with the same questions. No new AI call needed.
+export const practiceAgain = mutation({
+    args: { interviewId: v.id("interviews") },
+    handler: async (ctx, args) => {
+        const { interview, identity } = await getOwnedInterview(ctx, args.interviewId);
+        return await ctx.db.insert("interviews", {
+            userId: identity.subject,
+            userEmail: identity.email,
+            jobTitle: interview.jobTitle,
+            jobDescription: interview.jobDescription,
+            questions: interview.questions,
+            status: "pending",
+            createdAt: Date.now(),
+        });
     },
 });
 
@@ -76,13 +90,19 @@ export const submitAnswers = mutation({
             questionIndex: v.number(),
             answer: v.string(),
         })),
+        durationSec: v.optional(v.number()),
     },
     handler: async (ctx, args) => {
-        await getOwnedInterview(ctx, args.interviewId);
+        const { interview } = await getOwnedInterview(ctx, args.interviewId);
+        if (interview.status === "completed") throw new Error("Interview already completed");
         await ctx.db.patch(args.interviewId, {
             answers: args.answers,
             mode: "text",
             status: "completed",
+            completedAt: Date.now(),
+            ...(args.durationSec !== undefined
+                ? { durationSec: Math.max(0, Math.round(args.durationSec)) }
+                : {}),
         });
     },
 });
@@ -90,16 +110,14 @@ export const submitAnswers = mutation({
 export const saveFeedback = mutation({
     args: {
         interviewId: v.id("interviews"),
-        feedback: v.array(v.object({
-            questionIndex: v.number(),
-            rating: v.number(),
-            feedback: v.string(),
-        })),
+        feedback: v.array(feedbackItemValidator),
+        report: v.optional(reportValidator),
     },
     handler: async (ctx, args) => {
         await getOwnedInterview(ctx, args.interviewId);
         await ctx.db.patch(args.interviewId, {
             feedback: args.feedback,
+            ...(args.report ? { report: args.report } : {}),
         });
     },
 });

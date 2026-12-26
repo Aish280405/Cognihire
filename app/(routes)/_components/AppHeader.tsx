@@ -1,41 +1,55 @@
-import { UserButton } from '@clerk/nextjs'
-import Image from 'next/image'
-import Link from 'next/link'
-import React from 'react'
+"use client";
 
-const MenuOption=[
-  {
-    name:'Dashboard',
-    path:'/dashboard'
-  },
-    {
-    name:'Upgrade',
-    path:'/upgrade'
-  },
-    {
-    name:'How it works',
-    path:'/how-it-works'
-  },
-]
-function AppHeader() {
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { UserButton } from "@clerk/nextjs";
+import { Logo } from "@/components/brand/Logo";
+import { ThemeToggle } from "@/components/ThemeToggle";
+import { cn } from "@/lib/utils";
+
+const MENU = [
+  { name: "Dashboard", path: "/dashboard" },
+  { name: "How it works", path: "/how-it-works" },
+  { name: "Pricing", path: "/pricing" },
+];
+
+function NavPills({ className }: { className?: string }) {
+  const pathname = usePathname();
   return (
-    <nav className="flex w-full items-center justify-between border-t border-b border-neutral-200 px-4 py-4 dark:border-neutral-800">
-      <div className="flex items-center gap-2">
-        <Image src={"/logo.svg"} alt="Logo" width={40} height={40} />
-        {/* <h1 className="text-base font-bold md:text-2xl">Cognihire</h1> */}
-      </div>
-      <div>
-        <ul className='flex gap-5'>
-          {MenuOption.map((option,index)=>(
-            <li key={index} className='text-lg hover:scale-105 transition-all cursor-pointer'>
-              <Link href={option.path}>{option.name}</Link>
-            </li>
-          ))}
-        </ul>
-      </div>
-      <UserButton />
+    <nav className={cn("flex items-center gap-1", className)}>
+      {MENU.map((m) => {
+        const active = pathname === m.path || (m.path === "/dashboard" && pathname.startsWith("/interview"));
+        return (
+          <Link
+            key={m.path}
+            href={m.path}
+            className={cn(
+              "rounded-full px-4 py-2 text-[14px] whitespace-nowrap transition",
+              active ? "bg-primary font-semibold text-primary-foreground" : "text-foreground/75 hover:bg-accent hover:text-foreground"
+            )}
+          >
+            {m.name}
+          </Link>
+        );
+      })}
     </nav>
-  )
+  );
 }
 
-export default AppHeader
+export default function AppHeader() {
+  return (
+    <header className="border-b border-line print:hidden">
+      <div className="mx-auto flex h-20 max-w-6xl items-center justify-between px-5 sm:px-8">
+        <Logo href="/dashboard" />
+        <NavPills className="hidden md:flex" />
+        <div className="flex items-center gap-3">
+          <ThemeToggle />
+          <UserButton />
+        </div>
+      </div>
+      <div className="-mt-2 overflow-x-auto px-4 pb-3 md:hidden">
+        <NavPills />
+      </div>
+    </header>
+  );
+}

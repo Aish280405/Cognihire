@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { GoogleGenerativeAI, SchemaType, type ObjectSchema } from "@google/generative-ai";
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
 
@@ -8,6 +8,64 @@ const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
 const MAX_QUESTIONS = 30;
 const MAX_TRANSCRIPT_ENTRIES = 600;
 const MAX_BODY_CHARS = 200_000;
+
+const score = { type: SchemaType.NUMBER, description: "Score from 1 to 10, one decimal allowed" } as const;
+
+const responseSchema: ObjectSchema = {
+    type: SchemaType.OBJECT,
+    properties: {
+        overall: { ...score, description: "Overall interview score from 1 to 10, one decimal" },
+        skills: {
+            type: SchemaType.OBJECT,
+            properties: {
+                clarity: { ...score, description: "How clear and easy to follow the answers were" },
+                depth: { ...score, description: "Technical or substantive depth and specificity" },
+                structure: { ...score, description: "Logical structure, e.g. STAR for behavioral answers" },
+                communication: { ...score, description: "Confidence, conciseness and tone" },
+            },
+            required: ["clarity", "depth", "structure", "communication"],
+        },
+        strengths: {
+            type: SchemaType.ARRAY,
+            description: "Exactly 3 short strengths, each under 8 words, e.g. 'Specific examples from your projects'",
+            items: { type: SchemaType.STRING },
+        },
+        improvements: {
+            type: SchemaType.ARRAY,
+            description: "Exactly 3 short, actionable things to work on next, each under 8 words, e.g. 'Put numbers on your results'",
+            items: { type: SchemaType.STRING },
+        },
+        questions: {
+            type: SchemaType.ARRAY,
+            items: {
+                type: SchemaType.OBJECT,
+                properties: {
+                    questionIndex: { type: SchemaType.INTEGER },
+                    rating: { type: SchemaType.INTEGER, description: "Rating from 1 to 10" },
+                    feedback: {
+                        type: SchemaType.STRING,
+                        description: "2 sentences: what worked, then the one most useful fix. Address the candidate as 'you'.",
+                    },
+                    answerSummary: {
+                        type: SchemaType.STRING,
+                        description: "One or two sentence summary of what the candidate actually said, in their voice",
+                    },
+                },
+                required: ["questionIndex", "rating", "feedback", "answerSummary"],
+            },
+        },
+    },
+    required: ["overall", "skills", "strengths", "improvements", "questions"],
+};
+
+const clampScore = (n: unknown, min = 1) => {
+    const x = Number(n);
+    if (!Number.isFinite(x)) return min;
+    return Math.round(Math.min(10, Math.max(min, x)) * 10) / 10;
+};
+const cleanText = (s: unknown, max: number) => String(s ?? "").trim().slice(0, max);
+const cleanList = (a: unknown) =>
+    (Array.isArray(a) ? a : []).map((s) => cleanText(s, 120)).filter(Boolean).slice(0, 3);
 
 export async function POST(request: NextRequest) {
     const { userId } = await auth();
@@ -36,7 +94,14 @@ export async function POST(request: NextRequest) {
     }
 
     try {
-        const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
+        const model = genAI.getGenerativeModel({
+            model: "gemini-2.5-flash",
+            generationConfig: {
+                responseMimeType: "application/json",
+                responseSchema,
+                temperature: 0.4,
+            },
+        });
 
         let body: string;
         if (isVoice) {
@@ -54,53 +119,60 @@ Here is the transcript (speech-to-text, so ignore minor transcription errors):
 
 ${conversation}
 
-Evaluate only the planned questions that were actually discussed, including the candidate's answers to follow-ups on them. Skip questions that were never asked. Use the index shown for each question as questionIndex.`;
+In "questions", include only the planned questions that were actually discussed, counting the candidate's answers to follow-ups on them. Skip questions that were never asked. Use the index shown for each question as questionIndex. Judge communication too: clarity, conciseness and filler words.`;
         } else {
             const qaList = questions.map((q: any, i: number) => {
                 const answer = answers.find((a: any) => a.questionIndex === i);
-                return `Q${i + 1} (${q.type}, ${q.difficulty}): ${q.question}\nAnswer: ${answer?.answer || "No answer provided"}`;
+                return `Q${i + 1} (index ${i}, ${q.type}, ${q.difficulty}): ${q.question}\nAnswer: ${answer?.answer || "No answer provided"}`;
             }).join("\n\n");
-            body = `Here are the questions and the candidate's answers:\n\n${qaList}`;
+            body = `This was a written interview. Here are the questions and the candidate's answers:\n\n${qaList}\n\nIn "questions", include every question, using the index shown as questionIndex. Unanswered questions get a rating of 1.`;
         }
 
-        const prompt = `You are an expert interviewer evaluating a candidate's responses.
+        const prompt = `You are an experienced, encouraging interviewer giving a candidate honest, specific feedback on a mock interview.
 ${jobTitle ? `The role is: ${jobTitle}` : ""}
 
 ${body}
 
-For each answer, provide:
-1. A rating from 1-10 (10 being perfect)
-2. Brief constructive feedback (2-3 sentences max)${isVoice ? ", including how clearly and concisely they communicated" : ""}
-
-Return ONLY a valid JSON array (no markdown, no code fences) with this format:
-[
-  {
-    "questionIndex": 0,
-    "rating": 7,
-    "feedback": "Your feedback here"
-  }
-]`;
+Score fairly: 5 is an average answer, 8 is strong, 10 is exceptional. Keep feedback specific to what the candidate said, never generic.`;
 
         const result = await model.generateContent(prompt);
-        const responseText = result.response.text();
+        const data = JSON.parse(result.response.text());
 
-        let feedback;
-        try {
-            const cleaned = responseText.replace(/```json\n?/g, "").replace(/```\n?/g, "").trim();
-            feedback = JSON.parse(cleaned);
-        } catch {
-            return NextResponse.json(
-                { error: "Failed to parse AI feedback", raw: responseText },
-                { status: 500 }
-            );
+        const total = questions.length;
+        const seen = new Set<number>();
+        const feedback = (Array.isArray(data.questions) ? data.questions : [])
+            .map((f: any) => ({
+                questionIndex: Number(f.questionIndex),
+                rating: Math.round(clampScore(f.rating)),
+                feedback: cleanText(f.feedback, 800),
+                answerSummary: cleanText(f.answerSummary, 600) || undefined,
+            }))
+            .filter((f: any) => {
+                const ok = Number.isInteger(f.questionIndex) && f.questionIndex >= 0 && f.questionIndex < total
+                    && !seen.has(f.questionIndex) && f.feedback;
+                if (ok) seen.add(f.questionIndex);
+                return ok;
+            })
+            .sort((a: any, b: any) => a.questionIndex - b.questionIndex);
+
+        const report = {
+            overall: clampScore(data.overall),
+            skills: {
+                clarity: clampScore(data.skills?.clarity),
+                depth: clampScore(data.skills?.depth),
+                structure: clampScore(data.skills?.structure),
+                communication: clampScore(data.skills?.communication),
+            },
+            strengths: cleanList(data.strengths),
+            improvements: cleanList(data.improvements),
+        };
+
+        if (feedback.length === 0) {
+            return NextResponse.json({ error: "No answers to evaluate" }, { status: 422 });
         }
-
-        return NextResponse.json({ feedback }, { status: 200 });
+        return NextResponse.json({ feedback, report }, { status: 200 });
     } catch (e: any) {
         console.error("Error generating feedback:", e);
-        return NextResponse.json(
-            { error: e.message || "Failed to generate feedback" },
-            { status: 500 }
-        );
+        return NextResponse.json({ error: "Failed to generate feedback" }, { status: 500 });
     }
 }

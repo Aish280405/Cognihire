@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
+import { transcriptEntryValidator } from "./validators";
 
 // These functions are called only by the LiveKit agent worker.
 // They are guarded by a shared secret stored in the Convex env var AGENT_SECRET
@@ -11,11 +12,6 @@ function assertAgent(agentSecret: string) {
     }
 }
 
-const transcriptEntry = v.object({
-    role: v.string(), // "interviewer" | "candidate"
-    text: v.string(),
-    ts: v.number(),
-});
 
 export const getInterviewForAgent = query({
     args: { interviewId: v.id("interviews"), agentSecret: v.string() },
@@ -55,7 +51,7 @@ export const appendTranscript = mutation({
         interviewId: v.id("interviews"),
         agentSecret: v.string(),
         room: v.string(),
-        entry: transcriptEntry,
+        entry: transcriptEntryValidator,
     },
     handler: async (ctx, args) => {
         assertAgent(args.agentSecret);
@@ -88,6 +84,7 @@ export const finishVoiceSession = mutation({
             durationSec: Math.round(args.durationSec),
             // If the candidate never spoke (e.g. mic failed), let them retry.
             status: candidateSpoke ? "completed" : "pending",
+            ...(candidateSpoke ? { completedAt: Date.now() } : {}),
         });
     },
 });

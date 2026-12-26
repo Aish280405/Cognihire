@@ -1,8 +1,10 @@
-
-import { SignUp } from '@clerk/nextjs'
+import { SignUp } from "@clerk/nextjs";
+import { AuthShell } from "../../_components/AuthShell";
 
 export default function Page() {
-  return <div className='flex items-center justify-center h-screen'>
-    <SignUp />
-    </div>
+  return (
+    <AuthShell title="Start practicing for free">
+      <SignUp />
+    </AuthShell>
+  );
 }
