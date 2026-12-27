@@ -11,10 +11,18 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Orb } from "@/components/brand/Orb";
+import { DEFAULT_SELECTION, getCompany } from "@/lib/companies";
 import { ResumeDrop } from "./ResumeDrop";
+import { InterviewTypePicker, type InterviewChoice } from "./InterviewTypePicker";
 import { cn } from "@/lib/utils";
 
-const LOADING_LINES = ["Reading your resume…", "Picking out your strongest projects…", "Planning ten questions…", "Almost ready…"];
+const LOADING_LINES = ["Reading your resume…", "Picking out your strongest projects…", "Planning your round…", "Almost ready…"];
+
+const STEPS = {
+  1: { title: "Upload your resume", body: "We’ll use it to plan questions that fit your experience. The file itself isn’t stored." },
+  2: { title: "Pick your interview", body: "Practice a general interview, or a round in the style of a specific company." },
+  3: { title: "What role is this for?", body: "Optional, but the questions get much sharper with a job title and description." },
+} as const;
 
 export default function CreateDialog({
   trigger,
@@ -24,8 +32,9 @@ export default function CreateDialog({
   preferredMode?: "voice" | "text";
 }) {
   const [open, setOpen] = useState(false);
-  const [step, setStep] = useState<1 | 2>(1);
+  const [step, setStep] = useState<1 | 2 | 3>(1);
   const [file, setFile] = useState<File | null>(null);
+  const [choice, setChoice] = useState<InterviewChoice>(DEFAULT_SELECTION);
   const [jobTitle, setJobTitle] = useState("");
   const [jobDescription, setJobDescription] = useState("");
   const [loading, setLoading] = useState(false);
@@ -44,6 +53,7 @@ export default function CreateDialog({
   const reset = () => {
     setStep(1);
     setFile(null);
+    setChoice(DEFAULT_SELECTION);
     setJobTitle("");
     setJobDescription("");
     setError(null);
@@ -55,6 +65,9 @@ export default function CreateDialog({
     setError(null);
     const data = new FormData();
     data.append("file", file);
+    data.append("companyId", choice.companyId);
+    data.append("roundTypeId", choice.roundTypeId);
+    data.append("minutes", String(choice.minutes));
     if (jobTitle.trim()) data.append("jobTitle", jobTitle.trim());
     if (jobDescription.trim()) data.append("jobDescription", jobDescription.trim());
     try {
@@ -63,6 +76,7 @@ export default function CreateDialog({
         jobTitle: jobTitle.trim() || undefined,
         jobDescription: jobDescription.trim() || undefined,
         questions: res.data.questions,
+        round: res.data.round,
       });
       setOpen(false);
       reset();
@@ -74,6 +88,9 @@ export default function CreateDialog({
       setLoading(false);
     }
   };
+
+  const company = getCompany(choice.companyId);
+  const s = STEPS[step];
 
   return (
     <Dialog
@@ -96,22 +113,20 @@ export default function CreateDialog({
           <>
             <DialogHeader>
               <div className="flex items-center gap-2">
-                {[1, 2].map((n) => (
+                {[1, 2, 3].map((n) => (
                   <span key={n} className={cn("h-1.5 w-10 rounded-full", n <= step ? "bg-coral" : "bg-border")} />
                 ))}
-                <span className="ml-2 font-mono text-[11px] tracking-[0.15em] text-subtle">STEP {step} OF 2</span>
+                <span className="ml-2 font-mono text-[11px] tracking-[0.15em] text-subtle">STEP {step} OF 3</span>
               </div>
-              <DialogTitle className="mt-3">{step === 1 ? "Upload your resume" : "What role is this for?"}</DialogTitle>
-              <DialogDescription>
-                {step === 1
-                  ? "We’ll use it to plan questions that fit your experience. The file itself isn’t stored."
-                  : "Optional, but the questions get much sharper with a job title and description."}
-              </DialogDescription>
+              <DialogTitle className="mt-3">{s.title}</DialogTitle>
+              <DialogDescription>{s.body}</DialogDescription>
             </DialogHeader>
 
-            {step === 1 ? (
-              <ResumeDrop file={file} onFile={setFile} onError={setError} />
-            ) : (
+            {step === 1 && <ResumeDrop file={file} onFile={setFile} onError={setError} />}
+
+            {step === 2 && <InterviewTypePicker value={choice} onChange={setChoice} />}
+
+            {step === 3 && (
               <div className="space-y-4">
                 <div>
                   <label htmlFor="jobTitle" className="mb-2 block text-[13.5px] font-semibold">
@@ -119,7 +134,7 @@ export default function CreateDialog({
                   </label>
                   <Input
                     id="jobTitle"
-                    placeholder="e.g. Software Engineer Intern"
+                    placeholder={company && company.id !== "general" ? `e.g. SDE Intern at ${company.name}` : "e.g. Software Engineer Intern"}
                     value={jobTitle}
                     maxLength={200}
                     onChange={(e) => setJobTitle(e.target.value)}
@@ -144,20 +159,20 @@ export default function CreateDialog({
             {error && <p className="rounded-2xl bg-coral-soft px-4 py-3 text-[13.5px] text-coral-ink">{error}</p>}
 
             <div className="flex items-center justify-between gap-3 pt-1">
-              {step === 2 ? (
-                <Button variant="ghost" onClick={() => setStep(1)}>
+              {step > 1 ? (
+                <Button variant="ghost" onClick={() => setStep((st) => (st - 1) as 1 | 2)}>
                   <ArrowLeft /> Back
                 </Button>
               ) : (
                 <span />
               )}
-              {step === 1 ? (
-                <Button onClick={() => setStep(2)} disabled={!file}>
+              {step < 3 ? (
+                <Button onClick={() => setStep((st) => (st + 1) as 2 | 3)} disabled={step === 1 && !file}>
                   Continue →
                 </Button>
               ) : (
                 <Button variant="coral" onClick={onSubmit}>
-                  Plan my questions →
+                  Plan my round →
                 </Button>
               )}
             </div>

@@ -2,16 +2,20 @@
 
 import { Keyboard } from "lucide-react";
 import { Orb } from "@/components/brand/Orb";
+import { NOT_AFFILIATED } from "@/lib/companies";
+import { roundLabel, type Round } from "@/lib/round";
 
 type Question = { question: string; type: string; difficulty: string };
 
 export default function ModeChooser({
   jobTitle,
   questions,
+  round,
   onPick,
 }: {
   jobTitle?: string;
   questions: Question[];
+  round?: Round;
   onPick: (mode: "voice" | "text") => void;
 }) {
   const counts = questions.reduce<Record<string, number>>((acc, q) => {
@@ -21,18 +25,29 @@ export default function ModeChooser({
 
   return (
     <div>
-      <p className="font-mono text-[11px] tracking-[0.18em] text-coral">YOUR INTERVIEW IS READY</p>
+      <p className="font-mono text-[11px] tracking-[0.18em] text-coral uppercase">
+        {roundLabel(round) ?? "Your interview is ready"}
+      </p>
       <h1 className="font-display mt-2 text-[40px] leading-tight sm:text-5xl">{jobTitle || "Mock interview"}</h1>
       <p className="mt-3 text-[15px] text-muted-foreground">
-        {questions.length} questions planned from your resume. How do you want to answer?
+        {round
+          ? `A ${round.minutes}-minute round in ${round.phases.length} parts, planned from your resume. How do you want to answer?`
+          : `${questions.length} questions planned from your resume. How do you want to answer?`}
       </p>
       <div className="mt-4 flex flex-wrap gap-2">
-        {Object.entries(counts).map(([type, n]) => (
-          <span key={type} className="rounded-full border border-border bg-card px-3 py-1 text-[12.5px] capitalize">
-            {n} {type}
-          </span>
-        ))}
+        {round
+          ? round.phases.map((p) => (
+              <span key={p.id} className="rounded-full border border-border bg-card px-3 py-1 text-[12.5px]">
+                {p.title} · {p.minutes} min
+              </span>
+            ))
+          : Object.entries(counts).map(([type, n]) => (
+              <span key={type} className="rounded-full border border-border bg-card px-3 py-1 text-[12.5px] capitalize">
+                {n} {type}
+              </span>
+            ))}
       </div>
+      {round && round.companyId !== "general" && <p className="mt-3 text-[12px] text-subtle">{NOT_AFFILIATED(round.companyName)}</p>}
 
       <div className="mt-10 grid gap-5 md:grid-cols-2">
         <button
@@ -48,7 +63,7 @@ export default function ModeChooser({
           </div>
           <h2 className="font-display relative -mt-4 text-3xl">Voice interview</h2>
           <p className="relative mt-2 text-[15px] leading-relaxed text-[#BDB6C9]">
-            Talk with an AI interviewer that listens and asks follow-ups, like the real thing. Up to 20 minutes.
+            Talk with an AI interviewer that listens and asks follow-ups, like the real thing. Up to {round?.minutes ?? 20} minutes.
           </p>
           <p className="relative mt-6 text-[14px] font-semibold text-[#FF8A6B] group-hover:underline">Start talking →</p>
         </button>

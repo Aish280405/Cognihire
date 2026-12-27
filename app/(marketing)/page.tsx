@@ -8,6 +8,7 @@ import { LiveCallCard } from "@/components/marketing/LiveCallCard";
 import { HowItWorksSteps } from "@/components/marketing/HowItWorksSteps";
 
 const ROLES = ["Software Engineer", "Product Manager", "Data Analyst", "Designer", "Consulting", "Marketing"];
+const COMPANY_STYLES = ["Amazon", "Microsoft", "Flipkart", "TCS", "Infosys"];
 
 const TRANSCRIPT = [
   { who: "interviewer", label: "INTERVIEWER · 02:14", text: "Tell me about a project you’re proud of." },
@@ -76,6 +77,15 @@ export default function Home() {
           <span className="rounded-full bg-sky px-4 py-2 text-[13.5px] font-semibold text-sky-deep dark:bg-sky-soft dark:text-sky-ink">
             + any role
           </span>
+        </div>
+        <div className="relative mt-4 flex flex-wrap items-center gap-2.5">
+          <span className="mr-2 font-mono text-[11.5px] tracking-[0.15em] text-subtle">ROUNDS IN THE STYLE OF</span>
+          {COMPANY_STYLES.map((c) => (
+            <span key={c} className="rounded-full border border-border bg-card px-4 py-2 text-[13.5px]">
+              {c}
+            </span>
+          ))}
+          <span className="text-[12px] text-subtle">Not affiliated with these companies.</span>
         </div>
       </section>
 

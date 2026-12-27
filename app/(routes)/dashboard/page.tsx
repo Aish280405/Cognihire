@@ -12,6 +12,7 @@ import { Glow } from "@/components/brand/Glow";
 import CreateDialog from "../_components/CreateDialog";
 import Empty from "./Empty";
 import { dashboardStats, formatDate, formatDuration, interviewScore, type Interview } from "@/lib/interview-stats";
+import { canRejoin, roundLabel } from "@/lib/round";
 import { cn } from "@/lib/utils";
 
 function greeting(h: number) {
@@ -110,8 +111,9 @@ function InterviewCard({ interview }: { interview: Interview }) {
         <span className="text-[12px] text-subtle">{meta}</span>
       </div>
       <h3 className="font-display mt-6 truncate text-[23px]">{interview.jobTitle || "Mock interview"}</h3>
-      <p className="mt-1 text-[13px] text-muted-foreground">
-        {interview.questions.length} questions · {done ? "completed" : inProgress ? "session in progress" : "ready to start"}
+      <p className="mt-1 truncate text-[13px] text-muted-foreground">
+        {roundLabel(interview.round) ?? `${interview.questions.length} questions`} ·{" "}
+        {done ? "completed" : inProgress ? (canRejoin(interview) ? "rejoin available" : "session in progress") : "ready to start"}
       </p>
       <div className="mt-6 flex items-center justify-between">
         {done ? (
@@ -130,7 +132,7 @@ function InterviewCard({ interview }: { interview: Interview }) {
           </div>
         ) : (
           <span className="rounded-full bg-primary px-4 py-2 text-[13px] font-semibold text-primary-foreground">
-            {inProgress ? "Continue →" : "Start →"}
+            {inProgress ? (canRejoin(interview) ? "Rejoin →" : "Continue →") : "Start →"}
           </span>
         )}
         {done && <span className="text-[13px] font-semibold text-coral group-hover:underline">View report →</span>}

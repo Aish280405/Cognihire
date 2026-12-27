@@ -55,16 +55,7 @@ function InterviewView() {
   const effectiveMode = mode ?? (interview.status === "in-progress" && interview.mode === "voice" ? "voice" : null);
 
   if (effectiveMode === "voice") {
-    return (
-      <VoiceInterview
-        interviewId={interviewId}
-        jobTitle={interview.jobTitle}
-        status={interview.status}
-        questionCount={interview.questions.length}
-        transcript={interview.transcript}
-        onCancel={() => setMode(null)}
-      />
-    );
+    return <VoiceInterview interview={interview} onCancel={() => setMode(null)} />;
   }
 
   if (effectiveMode === "text") {
@@ -73,12 +64,13 @@ function InterviewView() {
         interviewId={interviewId}
         jobTitle={interview.jobTitle}
         questions={interview.questions}
+        round={interview.round}
         onCancel={() => setMode(null)}
       />
     );
   }
 
-  return <ModeChooser jobTitle={interview.jobTitle} questions={interview.questions} onPick={setMode} />;
+  return <ModeChooser jobTitle={interview.jobTitle} questions={interview.questions} round={interview.round} onPick={setMode} />;
 }
 
 export default function InterviewPage() {

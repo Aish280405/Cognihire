@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { mutation, query, type MutationCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { ownsInterview, requireIdentity } from "./authHelpers";
-import { feedbackItemValidator, questionValidator, reportValidator } from "./validators";
+import { feedbackItemValidator, questionValidator, reportValidator, roundValidator } from "./validators";
 
 async function getOwnedInterview(ctx: MutationCtx, interviewId: Id<"interviews">) {
     const identity = await requireIdentity(ctx);
@@ -18,15 +18,24 @@ export const createInterview = mutation({
         jobTitle: v.optional(v.string()),
         jobDescription: v.optional(v.string()),
         questions: v.array(questionValidator),
+        round: v.optional(roundValidator),
     },
     handler: async (ctx, args) => {
         const identity = await requireIdentity(ctx);
+        if (args.round) {
+            const total = args.round.phases.reduce((s, p) => s + p.minutes, 0);
+            const indexes = args.round.phases.flatMap((p) => p.questionIndexes);
+            if (total !== args.round.minutes || indexes.some((i) => i < 0 || i >= args.questions.length)) {
+                throw new Error("Invalid round plan");
+            }
+        }
         const interviewId = await ctx.db.insert("interviews", {
             userId: identity.subject,
             userEmail: identity.email,
             jobTitle: args.jobTitle,
             jobDescription: args.jobDescription,
             questions: args.questions,
+            round: args.round,
             status: "pending",
             createdAt: Date.now(),
         });
@@ -45,6 +54,7 @@ export const practiceAgain = mutation({
             jobTitle: interview.jobTitle,
             jobDescription: interview.jobDescription,
             questions: interview.questions,
+            round: interview.round,
             status: "pending",
             createdAt: Date.now(),
         });
@@ -103,6 +113,21 @@ export const submitAnswers = mutation({
             ...(args.durationSec !== undefined
                 ? { durationSec: Math.max(0, Math.round(args.durationSec)) }
                 : {}),
+        });
+    },
+});
+
+// Lets the candidate stop waiting to rejoin a dropped round and get feedback now.
+export const finishDroppedRound = mutation({
+    args: { interviewId: v.id("interviews") },
+    handler: async (ctx, args) => {
+        const { interview } = await getOwnedInterview(ctx, args.interviewId);
+        if (interview.status !== "in-progress" || !interview.voiceDisconnectedAt) return;
+        await ctx.db.patch(args.interviewId, {
+            status: "completed",
+            completedAt: Date.now(),
+            endedEarly: true,
+            voiceDisconnectedAt: undefined,
         });
     },
 });

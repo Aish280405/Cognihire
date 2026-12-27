@@ -17,7 +17,7 @@ const STEPS = [
     title: "Upload your resume",
     body: [
       "Drop in a PDF of your resume (up to 5 MB). Add the job title, and paste the job description if you have one. The more context, the sharper the questions.",
-      "We plan 10 questions that mix behavioral, technical and situational, and go from easier to harder.",
+      "Then pick a general interview, or a round in the style of Amazon, Microsoft, Flipkart, TCS or Infosys, and a length of 15, 30 or 60 minutes. We plan the round in timed parts, with questions built from your resume.",
     ],
     note: "Your resume file isn’t stored. It’s only used to plan your questions, and just the questions are saved.",
   },
@@ -36,7 +36,7 @@ const STEPS = [
     title: "Have the interview",
     body: [
       "The interviewer greets you, asks one question at a time, and listens. If an answer is vague, it follows up, just like a real interviewer would.",
-      "A voice session lasts up to 20 minutes. Ask it to repeat a question anytime, or tap Repeat. You can end whenever you want.",
+      "A voice session lasts as long as the round you picked. Ask it to repeat a question anytime, or tap Repeat. If your connection drops in a company round, you can rejoin within 10 minutes and carry on.",
     ],
   },
   {
@@ -45,7 +45,7 @@ const STEPS = [
     title: "Get your report",
     body: [
       "An overall score out of 10, a breakdown by skill (clarity, depth, structure, communication), what went well, and what to work on next.",
-      "Every answer gets its own rating and one concrete fix. Download it as a PDF, or practice again with the same questions.",
+      "Every answer gets its own rating and one concrete fix. Company rounds also score each competency the round tested, with a practice verdict. Download it as a PDF, or practice again with the same questions.",
     ],
   },
 ];
@@ -71,6 +71,10 @@ const FAQ = [
   {
     q: "Which roles does it work for?",
     a: "Any role. It works best when you add the job title and paste the job description, because the questions get more specific.",
+  },
+  {
+    q: "Are company rounds real questions from those companies?",
+    a: "No. Cognihire isn’t affiliated with any of these companies. Rounds follow the publicly known style of their interviews, like Amazon’s Leadership Principles, with questions written for your resume.",
   },
   {
     q: "What happens to my resume?",

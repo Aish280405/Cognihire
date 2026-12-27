@@ -58,6 +58,62 @@ const responseSchema: ObjectSchema = {
     required: ["overall", "skills", "strengths", "improvements", "questions"],
 };
 
+const VERDICTS = ["strong_hire", "hire", "lean_no", "no_hire"] as const;
+
+// Extra fields for phased rounds: a score per competency tested, plus a practice verdict.
+const roundSchema: ObjectSchema = {
+    ...responseSchema,
+    properties: {
+        ...responseSchema.properties,
+        rubric: {
+            type: SchemaType.ARRAY,
+            description: "One entry per competency that was actually discussed",
+            items: {
+                type: SchemaType.OBJECT,
+                properties: {
+                    id: { type: SchemaType.STRING, description: "Competency id from the list" },
+                    score: { ...score, description: "1 to 10" },
+                    evidence: { type: SchemaType.STRING, description: "One sentence quoting or paraphrasing what the candidate said that justifies the score" },
+                },
+                required: ["id", "score", "evidence"],
+            },
+        },
+        verdict: {
+            type: SchemaType.STRING,
+            format: "enum",
+            enum: [...VERDICTS],
+            description: "Practice hiring recommendation for this round",
+        },
+    },
+    required: [...(responseSchema.required ?? []), "rubric", "verdict"],
+};
+
+type RoundInput = {
+    companyId: string;
+    companyName: string;
+    roundName: string;
+    style: string;
+    phases: { title: string; rubricId?: string }[];
+    rubric: { id: string; label: string; description: string }[];
+};
+
+function parseRound(r: any): RoundInput | null {
+    if (!r || typeof r !== "object" || !Array.isArray(r.rubric) || !Array.isArray(r.phases)) return null;
+    const rubric = r.rubric
+        .filter((x: any) => typeof x?.id === "string" && typeof x?.label === "string")
+        .slice(0, 20)
+        .map((x: any) => ({ id: x.id, label: String(x.label).slice(0, 80), description: String(x.description ?? "").slice(0, 200) }));
+    if (!rubric.length) return null;
+    return {
+        companyId: String(r.companyId ?? "general"),
+        companyName: String(r.companyName ?? "").slice(0, 60),
+        roundName: String(r.roundName ?? "").slice(0, 80),
+        style: String(r.style ?? "").slice(0, 600),
+        phases: r.phases.slice(0, 12).map((p: any) => ({ title: String(p?.title ?? "").slice(0, 80), rubricId: typeof p?.rubricId === "string" ? p.rubricId : undefined })),
+        rubric,
+    };
+}
+
 const clampScore = (n: unknown, min = 1) => {
     const x = Number(n);
     if (!Number.isFinite(x)) return min;
@@ -84,6 +140,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
     }
     const { questions, answers, transcript, jobTitle } = parsed ?? {};
+    const round = parseRound(parsed?.round);
 
     const isVoice = Array.isArray(transcript);
     if (!Array.isArray(questions) || (!Array.isArray(answers) && !isVoice)) {
@@ -98,7 +155,7 @@ export async function POST(request: NextRequest) {
             model: "gemini-2.5-flash",
             generationConfig: {
                 responseMimeType: "application/json",
-                responseSchema,
+                responseSchema: round ? roundSchema : responseSchema,
                 temperature: 0.4,
             },
         });
@@ -128,8 +185,20 @@ In "questions", include only the planned questions that were actually discussed,
             body = `This was a written interview. Here are the questions and the candidate's answers:\n\n${qaList}\n\nIn "questions", include every question, using the index shown as questionIndex. Unanswered questions get a rating of 1.`;
         }
 
+        let roundContext = "";
+        if (round) {
+            const tested = new Set(round.phases.map((p) => p.rubricId).filter(Boolean));
+            const items = round.rubric.filter((r) => tested.has(r.id));
+            roundContext = `
+This was a "${round.roundName}" round${round.companyId === "general" ? "" : ` in the style of ${round.companyName} interviews`}. ${round.style}
+Competencies this round tested (score only those that were actually discussed, using these ids):
+${(items.length ? items : round.rubric).map((r) => `- ${r.id}: ${r.label}. ${r.description}`).join("\n")}
+Give a practice verdict for this round: strong_hire, hire, lean_no or no_hire, judged the way ${round.companyId === "general" ? "a typical interviewer" : `a ${round.companyName}-style interviewer`} would for this role and level.`;
+        }
+
         const prompt = `You are an experienced, encouraging interviewer giving a candidate honest, specific feedback on a mock interview.
 ${jobTitle ? `The role is: ${jobTitle}` : ""}
+${roundContext}
 
 ${body}
 
@@ -165,6 +234,23 @@ Score fairly: 5 is an average answer, 8 is strong, 10 is exceptional. Keep feedb
             },
             strengths: cleanList(data.strengths),
             improvements: cleanList(data.improvements),
+            ...(round
+                ? {
+                      rubric: (() => {
+                          const labels = new Map(round.rubric.map((r) => [r.id, r.label]));
+                          const seenIds = new Set<string>();
+                          return (Array.isArray(data.rubric) ? data.rubric : [])
+                              .filter((r: any) => labels.has(r?.id) && !seenIds.has(r.id) && seenIds.add(r.id))
+                              .map((r: any) => ({
+                                  id: r.id as string,
+                                  label: labels.get(r.id)!,
+                                  score: clampScore(r.score),
+                                  evidence: cleanText(r.evidence, 240),
+                              }));
+                      })(),
+                      verdict: (VERDICTS as readonly string[]).includes(data.verdict) ? data.verdict : undefined,
+                  }
+                : {}),
         };
 
         if (feedback.length === 0) {

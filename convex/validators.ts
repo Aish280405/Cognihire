@@ -24,6 +24,36 @@ export const reportValidator = v.object({
     }),
     strengths: v.array(v.string()),
     improvements: v.array(v.string()),
+    // Company-round extras
+    rubric: v.optional(v.array(v.object({
+        id: v.string(),
+        label: v.string(),
+        score: v.number(),
+        evidence: v.string(),
+    }))),
+    verdict: v.optional(v.string()), // "strong_hire" | "hire" | "lean_no" | "no_hire"
+});
+
+// The round plan, generated once at creation and read by text mode, the agent and feedback.
+export const roundValidator = v.object({
+    companyId: v.string(), // "general" for non-company rounds
+    companyName: v.string(),
+    roundTypeId: v.string(),
+    roundName: v.string(),
+    minutes: v.number(),
+    credits: v.number(),
+    style: v.string(),
+    interviewerStyle: v.string(),
+    phases: v.array(v.object({
+        id: v.string(),
+        kind: v.string(), // "intro" | "core" | "wrapup"
+        title: v.string(),
+        minutes: v.number(),
+        focus: v.string(),
+        rubricId: v.optional(v.string()),
+        questionIndexes: v.array(v.number()),
+    })),
+    rubric: v.array(v.object({ id: v.string(), label: v.string(), description: v.string() })),
 });
 
 export const transcriptEntryValidator = v.object({

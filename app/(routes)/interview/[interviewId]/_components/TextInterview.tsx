@@ -7,6 +7,7 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { phaseForQuestion, roundLabel, type Round } from "@/lib/round";
 import { cn } from "@/lib/utils";
 
 type Question = { question: string; type: string; difficulty: string };
@@ -21,11 +22,13 @@ export default function TextInterview({
   interviewId,
   jobTitle,
   questions,
+  round,
   onCancel,
 }: {
   interviewId: string;
   jobTitle?: string;
   questions: Question[];
+  round?: Round;
   onCancel: () => void;
 }) {
   const storageKey = `cognihire:answers:${interviewId}`;
@@ -85,7 +88,9 @@ export default function TextInterview({
 
       <div className="mt-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="font-mono text-[11px] tracking-[0.18em] text-sky-ink">TEXT INTERVIEW</p>
+          <p className="font-mono text-[11px] tracking-[0.18em] text-sky-ink uppercase">
+            {round ? `${roundLabel(round, { minutes: false })} · Text` : "Text interview"}
+          </p>
           <h1 className="font-display mt-1 text-3xl">{jobTitle || "Mock interview"}</h1>
         </div>
         <p className="text-[13px] text-subtle">
@@ -108,6 +113,9 @@ export default function TextInterview({
       </div>
 
       <div className="mt-8 rounded-[32px] border border-line bg-card p-6 shadow-lift sm:p-8">
+        {phaseForQuestion(round, current) && (
+          <p className="font-display mb-3 text-lg text-coral italic">{phaseForQuestion(round, current)!.title}</p>
+        )}
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-mono text-[11px] tracking-[0.15em] text-subtle">
             QUESTION {current + 1} OF {total}

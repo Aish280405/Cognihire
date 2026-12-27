@@ -14,7 +14,16 @@ import { ScoreRing } from "@/components/brand/ScoreRing";
 import { StickyNote } from "@/components/brand/StickyNote";
 import { Glow } from "@/components/brand/Glow";
 import { formatDuration, interviewScore, scoreTone, verdict, type Interview } from "@/lib/interview-stats";
+import { NOT_AFFILIATED } from "@/lib/companies";
+import { phaseForQuestion, roundLabel } from "@/lib/round";
 import { cn } from "@/lib/utils";
+
+const VERDICT_LABELS: Record<string, { label: string; cls: string }> = {
+  strong_hire: { label: "Strong hire", cls: "bg-sage-soft text-sage-ink" },
+  hire: { label: "Hire", cls: "bg-sky-soft text-sky-ink" },
+  lean_no: { label: "Lean no hire", cls: "bg-butter text-[#8A6D1F]" },
+  no_hire: { label: "No hire", cls: "bg-coral-soft text-coral-ink" },
+};
 
 const SKILLS = [
   { key: "clarity", label: "Clarity" },
@@ -43,6 +52,7 @@ export default function Report({ interview }: { interview: Interview }) {
       const res = await axios.post("/api/generate_feedback", {
         questions: interview.questions,
         jobTitle: interview.jobTitle,
+        ...(interview.round ? { round: interview.round } : {}),
         ...(isVoice ? { transcript: interview.transcript ?? [] } : { answers: interview.answers ?? [] }),
       });
       await saveFeedback({
@@ -83,10 +93,18 @@ export default function Report({ interview }: { interview: Interview }) {
 
   const score = interviewScore(interview);
   const when = new Date(interview.completedAt ?? interview.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" });
-  const meta = [isVoice ? "VOICE INTERVIEW" : "TEXT INTERVIEW", when.toUpperCase(), formatDuration(interview.durationSec)?.toUpperCase()]
+  const round = interview.round;
+  const meta = [
+    round ? roundLabel(round, { minutes: false }) : null,
+    isVoice ? "VOICE" : "TEXT",
+    when,
+    formatDuration(interview.durationSec),
+  ]
     .filter(Boolean)
-    .join(" · ");
+    .join(" · ")
+    .toUpperCase();
   const report = interview.report;
+  const practiceVerdict = report?.verdict ? VERDICT_LABELS[report.verdict] : null;
 
   // Rows to show: text shows every question; voice shows the ones that were discussed.
   const byIndex = new Map((interview.feedback ?? []).map((f) => [f.questionIndex, f]));
@@ -119,13 +137,26 @@ export default function Report({ interview }: { interview: Interview }) {
         <div>
           <p className="font-mono text-[11px] tracking-[0.18em] text-coral">{meta}</p>
           <h1 className="font-display mt-2 text-[40px] leading-tight sm:text-[46px]">{interview.jobTitle || "Mock interview"}</h1>
-          <p className="mt-1 text-[15px] text-muted-foreground">Mock interview based on your resume</p>
+          <p className="mt-1 text-[15px] text-muted-foreground">
+            {round ? `${round.minutes}-minute ${round.roundName} round based on your resume` : "Mock interview based on your resume"}
+          </p>
+          {interview.endedEarly && (
+            <p className="mt-3 inline-flex rounded-full bg-butter px-3 py-1 text-[12.5px] font-semibold text-[#8A6D1F]">
+              Ended early: scored on what was covered
+            </p>
+          )}
         </div>
         {hasFeedback && (
           <div className="flex items-center gap-5">
             <div className="text-right">
-              <p className="font-display text-xl text-coral italic">{verdict(score)}</p>
-              <p className="text-[12.5px] text-muted-foreground">Overall score</p>
+              {practiceVerdict ? (
+                <span className={cn("inline-flex rounded-full px-3 py-1 text-[13px] font-bold", practiceVerdict.cls)}>
+                  {practiceVerdict.label}
+                </span>
+              ) : (
+                <p className="font-display text-xl text-coral italic">{verdict(score)}</p>
+              )}
+              <p className="mt-1 text-[12.5px] text-muted-foreground">{practiceVerdict ? "Practice verdict" : "Overall score"}</p>
             </div>
             <div className="rounded-full bg-card p-1 shadow-lift">
               <ScoreRing score={score} size={124} stroke={12} label="overall" />
@@ -201,6 +232,35 @@ export default function Report({ interview }: { interview: Interview }) {
                   );
                 })}
               </div>
+
+              {report.rubric && report.rubric.length > 0 && round && (
+                <div className="relative mt-5 rounded-[28px] border border-line bg-card p-7 shadow-lift">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <h2 className="font-display text-xl">
+                      {round.companyId === "general" ? "Competencies" : `${round.companyName}-style rubric`}
+                    </h2>
+                    <p className="text-[12.5px] text-subtle">Practice guidance, not a prediction of a real result</p>
+                  </div>
+                  <div className="mt-5 space-y-5">
+                    {report.rubric.map((r) => (
+                      <div key={r.id} className="break-inside-avoid">
+                        <div className="flex items-center justify-between gap-4">
+                          <p className="font-semibold">{r.label}</p>
+                          <span className={cn("rounded-full px-3 py-0.5 text-[13px] font-bold", scoreTone(r.score))}>{r.score.toFixed(1)}</span>
+                        </div>
+                        <div className="mt-2 h-2 rounded-full bg-sky-soft">
+                          <div
+                            className={cn("h-2 rounded-full", r.score < 6.5 ? "bg-coral" : "bg-sky-deep")}
+                            style={{ width: `${r.score * 10}%` }}
+                          />
+                        </div>
+                        {r.evidence && <p className="mt-2 text-[13.5px] leading-relaxed text-muted-foreground">{r.evidence}</p>}
+                      </div>
+                    ))}
+                  </div>
+                  {round.companyId !== "general" && <p className="mt-5 text-[12px] text-subtle">{NOT_AFFILIATED(round.companyName)}</p>}
+                </div>
+              )}
             </>
           )}
 
@@ -235,8 +295,8 @@ export default function Report({ interview }: { interview: Interview }) {
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block font-semibold">{q?.question}</span>
-                      <span className="mt-0.5 block text-[12.5px] capitalize text-subtle">
-                        {q?.type} · {q?.difficulty}
+                      <span className="mt-0.5 block text-[12.5px] text-subtle">
+                        {phaseForQuestion(round, idx)?.title ?? <span className="capitalize">{q?.type}</span>} · <span className="capitalize">{q?.difficulty}</span>
                       </span>
                     </span>
                     {f && (

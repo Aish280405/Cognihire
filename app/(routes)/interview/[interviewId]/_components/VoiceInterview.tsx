@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import axios from "axios";
+import { useMutation } from "convex/react";
 import {
   LiveKitRoom,
   RoomAudioRenderer,
@@ -11,45 +12,57 @@ import {
   useTrackVolume,
   useVoiceAssistant,
 } from "@livekit/components-react";
-import { ArrowLeft, Captions, CaptionsOff, Headphones, Mic, MicOff, Repeat2, Timer, Volume2 } from "lucide-react";
+import { ArrowLeft, Captions, CaptionsOff, Headphones, Mic, MicOff, Repeat2, Timer, Volume2, WifiOff } from "lucide-react";
+import { api } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { Orb } from "@/components/brand/Orb";
+import { NOT_AFFILIATED } from "@/lib/companies";
+import { canRejoin, roundLabel, type Round } from "@/lib/round";
+import type { Interview } from "@/lib/interview-stats";
 import { cn } from "@/lib/utils";
-
-type TranscriptEntry = { role: string; text: string; ts: number; tag?: string };
-
-type Props = {
-  interviewId: string;
-  jobTitle?: string;
-  status: string;
-  questionCount: number;
-  transcript?: TranscriptEntry[];
-  onCancel: () => void;
-};
 
 type ConnectionDetails = { serverUrl: string; participantToken: string };
 
 // If the interviewer agent hasn't joined by then, something is wrong (worker down, bad config).
 const AGENT_JOIN_TIMEOUT_MS = 20_000;
-// Fallback if the agent doesn't publish its limit (must match MAX_INTERVIEW_MINUTES in the agent).
-const DEFAULT_MAX_MINUTES = 20;
+// Interviews created before company rounds (must match LEGACY_MINUTES in the agent).
+const LEGACY_MAX_MINUTES = 20;
+// Must match END_RPC in agent/src/main.ts.
+const END_RPC = "cognihire.end";
 
-export default function VoiceInterview({ interviewId, jobTitle, status, questionCount, transcript, onCancel }: Props) {
+const fmt = (s: number) => {
+  const t = Math.max(0, Math.floor(s));
+  return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
+};
+
+export default function VoiceInterview({ interview, onCancel }: { interview: Interview; onCancel: () => void }) {
   const [details, setDetails] = useState<ConnectionDetails | null>(null);
   const [starting, setStarting] = useState(false);
   const [ended, setEnded] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [finishing, setFinishing] = useState(false);
+  const finishDroppedRound = useMutation(api.interviews.finishDroppedRound);
   // Set when we tear the room down because of an error, so the resulting
   // disconnect isn't treated as the candidate finishing the interview.
   const failedRef = useRef(false);
 
-  // The agent sets status back to "pending" if the candidate never spoke.
+  const round = interview.round;
+  const maxMinutes = round?.minutes ?? LEGACY_MAX_MINUTES;
+  const rejoinable = canRejoin(interview);
+
   useEffect(() => {
-    if (ended && status === "pending") {
+    if (!ended) return;
+    // The agent sets status back to "pending" if the candidate never spoke.
+    if (interview.status === "pending") {
       setEnded(false);
       setError("We didn’t hear any answers in that session. Check your microphone and try again.");
     }
-  }, [ended, status]);
+    // A company round that dropped stays in progress so it can be rejoined.
+    if (interview.status === "in-progress" && interview.voiceDisconnectedAt) {
+      setEnded(false);
+    }
+  }, [ended, interview.status, interview.voiceDisconnectedAt]);
 
   const fail = (message: string) => {
     failedRef.current = true;
@@ -62,12 +75,22 @@ export default function VoiceInterview({ interviewId, jobTitle, status, question
     setError(null);
     failedRef.current = false;
     try {
-      const res = await axios.post("/api/livekit-token", { interviewId });
+      const res = await axios.post("/api/livekit-token", { interviewId: interview._id });
       setDetails(res.data);
     } catch (e: any) {
       setError(e?.response?.data?.error || "Could not start the voice interview.");
     } finally {
       setStarting(false);
+    }
+  };
+
+  const finishNow = async () => {
+    setFinishing(true);
+    try {
+      await finishDroppedRound({ interviewId: interview._id as Id<"interviews"> });
+    } catch (e) {
+      console.error(e);
+      setFinishing(false);
     }
   };
 
@@ -90,34 +113,66 @@ export default function VoiceInterview({ interviewId, jobTitle, status, question
   }
 
   if (!details) {
+    const usedSec = interview.voiceUsedSec ?? interview.durationSec ?? 0;
     return (
       <div className="relative overflow-hidden rounded-[36px] border border-line bg-card p-7 shadow-lift sm:p-10">
         <div className="pointer-events-none absolute -top-16 -right-16 size-72 rounded-full bg-sky blur-[80px] dark:bg-sky-deep/25" />
         <div className="relative grid items-center gap-8 md:grid-cols-[1fr_auto]">
           <div>
-            <button onClick={onCancel} className="flex items-center gap-1.5 text-[13.5px] text-muted-foreground hover:text-foreground">
-              <ArrowLeft className="size-4" /> Choose a different mode
-            </button>
-            <p className="mt-6 font-mono text-[11px] tracking-[0.18em] text-coral">VOICE INTERVIEW</p>
-            <h2 className="font-display mt-2 text-4xl">Before you start</h2>
-            <ul className="mt-6 space-y-4">
-              {[
-                { icon: Headphones, text: "Use headphones so the interviewer doesn’t hear itself." },
-                { icon: Volume2, text: "Find a quiet spot. Your browser will ask for microphone access." },
-                { icon: Timer, text: `Up to ${DEFAULT_MAX_MINUTES} minutes. End anytime, or ask it to repeat a question.` },
-              ].map((t) => (
-                <li key={t.text} className="flex items-start gap-3 text-[15px]">
-                  <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-sky-soft text-sky-ink">
-                    <t.icon className="size-[18px]" />
+            {!rejoinable && (
+              <button onClick={onCancel} className="flex items-center gap-1.5 text-[13.5px] text-muted-foreground hover:text-foreground">
+                <ArrowLeft className="size-4" /> Choose a different mode
+              </button>
+            )}
+            <p className="mt-6 font-mono text-[11px] tracking-[0.18em] text-coral uppercase">
+              {roundLabel(round) ?? "Voice interview"}
+            </p>
+
+            {rejoinable ? (
+              <>
+                <h2 className="font-display mt-2 text-4xl">Rejoin your round</h2>
+                <p className="mt-4 flex items-start gap-3 text-[15px] text-muted-foreground">
+                  <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-butter text-[#8A6D1F]">
+                    <WifiOff className="size-[18px]" />
                   </span>
-                  <span className="pt-1.5 text-muted-foreground">{t.text}</span>
-                </li>
-              ))}
-            </ul>
+                  <span className="pt-1.5">
+                    Your connection dropped {usedSec ? `at ${fmt(usedSec)}` : ""}. Rejoin within 10 minutes to pick up where you
+                    left off, with about {Math.max(1, Math.round((maxMinutes * 60 - usedSec) / 60))} minutes left.
+                  </span>
+                </p>
+              </>
+            ) : (
+              <>
+                <h2 className="font-display mt-2 text-4xl">Before you start</h2>
+                <ul className="mt-6 space-y-4">
+                  {[
+                    { icon: Headphones, text: "Use headphones so the interviewer doesn’t hear itself." },
+                    { icon: Volume2, text: "Find a quiet spot. Your browser will ask for microphone access." },
+                    { icon: Timer, text: `Up to ${maxMinutes} minutes. End anytime, or ask it to repeat a question.` },
+                  ].map((t) => (
+                    <li key={t.text} className="flex items-start gap-3 text-[15px]">
+                      <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-sky-soft text-sky-ink">
+                        <t.icon className="size-[18px]" />
+                      </span>
+                      <span className="pt-1.5 text-muted-foreground">{t.text}</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+
             {error && <p className="mt-6 rounded-2xl bg-coral-soft px-4 py-3 text-[14px] text-coral-ink">{error}</p>}
-            <Button variant="coral" size="lg" className="mt-8" onClick={start} disabled={starting}>
-              {starting ? "Connecting…" : "Start voice interview →"}
-            </Button>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Button variant="coral" size="lg" onClick={start} disabled={starting || finishing}>
+                {starting ? "Connecting…" : rejoinable ? "Rejoin →" : "Start voice interview →"}
+              </Button>
+              {rejoinable && (
+                <Button variant="outline" size="lg" onClick={finishNow} disabled={starting || finishing}>
+                  {finishing ? "Ending…" : "End and get feedback"}
+                </Button>
+              )}
+            </div>
+            {round && round.companyId !== "general" && <p className="mt-5 text-[12px] text-subtle">{NOT_AFFILIATED(round.companyName)}</p>}
           </div>
           <div className="hidden md:block">
             <Orb size={110} state="listening" />
@@ -142,9 +197,11 @@ export default function VoiceInterview({ interviewId, jobTitle, status, question
       }}
     >
       <Room
-        jobTitle={jobTitle}
-        questionCount={questionCount}
-        transcript={transcript}
+        jobTitle={interview.jobTitle}
+        round={round}
+        maxMinutesFallback={maxMinutes}
+        questionCount={interview.questions.length}
+        transcript={interview.transcript}
         onAgentTimeout={() => fail("The interviewer couldn’t join. Please try again in a moment.")}
       />
       <RoomAudioRenderer />
@@ -170,13 +227,19 @@ const STATUS: Record<string, { title: string; hint: string }> = {
   idle: { title: "Ready", hint: "Say hello to get started." },
 };
 
+type TranscriptEntry = { role: string; text: string; ts: number; tag?: string };
+
 function Room({
   jobTitle,
+  round,
+  maxMinutesFallback,
   questionCount,
   transcript,
   onAgentTimeout,
 }: {
   jobTitle?: string;
+  round?: Round;
+  maxMinutesFallback: number;
   questionCount: number;
   transcript?: TranscriptEntry[];
   onAgentTimeout: () => void;
@@ -185,16 +248,17 @@ function Room({
   const { state, audioTrack, agent, agentAttributes } = useVoiceAssistant();
   const { isMicrophoneEnabled, localParticipant } = useLocalParticipant();
   const level = useTrackVolume(audioTrack);
-  const [elapsed, setElapsed] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  const [localStart] = useState(() => Date.now());
   const [captions, setCaptions] = useState(true);
   const [repeatSent, setRepeatSent] = useState(false);
+  const [ending, setEnding] = useState(false);
   const transcriptEnd = useRef<HTMLDivElement>(null);
   const onAgentTimeoutRef = useRef(onAgentTimeout);
   onAgentTimeoutRef.current = onAgentTimeout;
 
   useEffect(() => {
-    const startedAt = Date.now();
-    const id = setInterval(() => setElapsed(Math.floor((Date.now() - startedAt) / 1000)), 1000);
+    const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, []);
 
@@ -208,13 +272,21 @@ function Room({
     transcriptEnd.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [transcript?.length]);
 
-  const maxMinutes = Number(agentAttributes?.["cognihire.max_minutes"]) || DEFAULT_MAX_MINUTES;
-  const rawQuestion = Number(agentAttributes?.["cognihire.question"]);
-  const currentQuestion = Number.isInteger(rawQuestion) && rawQuestion >= 0 ? rawQuestion : null;
+  const attr = (k: string) => agentAttributes?.[`cognihire.${k}`];
+  const maxMinutes = Number(attr("max_minutes")) || maxMinutesFallback;
+  const startedAt = Number(attr("started_at")) || localStart;
+  const elapsed = (now - startedAt) / 1000;
+
+  // Progress: phases for rounds, question estimate for older interviews.
+  const phaseIndex = Number(attr("phase"));
+  const currentPhase = round && Number.isInteger(phaseIndex) ? phaseIndex : null;
+  const phaseLeft = Number(attr("phase_ends_at")) ? (Number(attr("phase_ends_at")) - now) / 1000 : null;
+  const rawQuestion = Number(attr("question"));
+  const currentQuestion = !round && Number.isInteger(rawQuestion) && rawQuestion >= 0 ? rawQuestion : null;
+
   const lastInterviewerLine = [...(transcript ?? [])].reverse().find((t) => t.role === "interviewer")?.text;
   const status = agent ? (STATUS[state] ?? STATUS.idle) : { title: "Joining…", hint: "Your interviewer is on the way." };
   const orbState = state === "speaking" ? "speaking" : state === "listening" ? "listening" : state === "thinking" ? "thinking" : "idle";
-  const fmt = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 
   const repeat = async () => {
     try {
@@ -226,13 +298,34 @@ function Room({
     }
   };
 
+  const endInterview = async () => {
+    setEnding(true);
+    // Tell the agent this is a deliberate end, so it's scored now rather than kept open for rejoining.
+    if (agent) {
+      try {
+        await localParticipant.performRpc({ destinationIdentity: agent.identity, method: END_RPC, payload: "", responseTimeout: 3000 });
+      } catch (e) {
+        console.warn("end rpc failed", e);
+      }
+    }
+    room.disconnect();
+  };
+
+  const progressLabel = round
+    ? currentPhase == null
+      ? "GETTING STARTED"
+      : `${round.phases[currentPhase]?.title ?? ""}${phaseLeft != null ? ` · ${fmt(phaseLeft)} LEFT` : ""}`
+    : currentQuestion == null
+      ? "GETTING STARTED"
+      : `QUESTION ${Math.min(currentQuestion + 1, questionCount)} OF ${questionCount}`;
+
   return (
     <DarkShell>
       {/* top bar */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="font-display text-xl">{jobTitle || "Mock interview"}</h2>
-          <p className="text-[12.5px] text-[#9C96A8]">Mock interview · Voice</p>
+          <p className="text-[12.5px] text-[#9C96A8]">{roundLabel(round, { minutes: false }) ?? "Mock interview"} · Voice</p>
         </div>
         <div className="flex items-center gap-2.5">
           <span className="flex items-center gap-2 rounded-full bg-white/8 px-4 py-2 font-mono text-[12.5px] text-peach">
@@ -240,33 +333,40 @@ function Room({
             {fmt(elapsed)} / {fmt(maxMinutes * 60)}
           </span>
           <button
-            onClick={() => room.disconnect()}
-            className="rounded-full border border-[#5A2A26] px-4 py-2 text-[13px] font-semibold text-[#FF8A6B] transition hover:bg-[#3B2320]"
+            onClick={endInterview}
+            disabled={ending}
+            className="rounded-full border border-[#5A2A26] px-4 py-2 text-[13px] font-semibold text-[#FF8A6B] transition hover:bg-[#3B2320] disabled:opacity-60"
           >
-            End interview
+            {ending ? "Ending…" : "End interview"}
           </button>
         </div>
       </div>
 
       {/* progress */}
       <div className="mt-6 flex items-center gap-4">
-        <p className="shrink-0 font-mono text-[10.5px] tracking-[0.15em] text-[#9C96A8]">
-          {currentQuestion == null ? "GETTING STARTED" : `QUESTION ${Math.min(currentQuestion + 1, questionCount)} OF ${questionCount}`}
-        </p>
+        <p className="max-w-[45%] shrink-0 truncate font-mono text-[10.5px] tracking-[0.15em] text-[#9C96A8] uppercase">{progressLabel}</p>
         <div className="flex flex-1 gap-1.5">
-          {Array.from({ length: questionCount }).map((_, i) => (
-            <span
-              key={i}
-              className={cn(
-                "h-1.5 flex-1 rounded-full transition-colors",
-                currentQuestion != null && i < currentQuestion
-                  ? "bg-coral"
-                  : currentQuestion === i
-                    ? "bg-peach"
-                    : "bg-white/10"
-              )}
-            />
-          ))}
+          {round
+            ? round.phases.map((p, i) => (
+                <span
+                  key={p.id}
+                  title={p.title}
+                  style={{ flexGrow: p.minutes }}
+                  className={cn(
+                    "h-1.5 basis-0 rounded-full transition-colors",
+                    currentPhase != null && i < currentPhase ? "bg-coral" : currentPhase === i ? "bg-peach" : "bg-white/10"
+                  )}
+                />
+              ))
+            : Array.from({ length: questionCount }).map((_, i) => (
+                <span
+                  key={i}
+                  className={cn(
+                    "h-1.5 flex-1 rounded-full transition-colors",
+                    currentQuestion != null && i < currentQuestion ? "bg-coral" : currentQuestion === i ? "bg-peach" : "bg-white/10"
+                  )}
+                />
+              ))}
         </div>
       </div>
 
