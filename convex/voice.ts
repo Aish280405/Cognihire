@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { internalMutation, mutation, query } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { transcriptEntryValidator } from "./validators";
+import { refundVoiceCharge } from "./billing";
 
 // How long a dropped company round can be rejoined before it's scored as-is.
 // Keep in sync with RESUME_WINDOW_MS in lib/round.ts (shown in the UI).
@@ -29,6 +30,8 @@ export const getInterviewForAgent = query({
             questions: interview.questions,
             status: interview.status,
             round: interview.round ?? null,
+            // Free trial sessions are capped (e.g. 5 minutes).
+            maxMinutes: interview.voiceCharge?.maxMinutes ?? null,
         };
     },
 });
@@ -123,7 +126,9 @@ export const finishVoiceSession = mutation({
         );
 
         if (!candidateSpoke) {
-            // Mic failed or the candidate never answered: let them retry from scratch.
+            // Mic failed or the candidate never answered: let them retry from scratch,
+            // and give back what the session cost.
+            await refundVoiceCharge(ctx, interview);
             await ctx.db.patch(args.interviewId, { durationSec: usedSec, status: "pending" });
             return;
         }

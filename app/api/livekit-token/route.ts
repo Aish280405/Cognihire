@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { AccessToken, RoomAgentDispatch, RoomConfiguration } from "livekit-server-sdk";
+import { ConvexError } from "convex/values";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
 import { getConvexForUser } from "@/lib/convexServer";
@@ -46,6 +47,18 @@ export async function POST(request: NextRequest) {
 
     if (interview.status === "completed") {
         return NextResponse.json({ error: "Interview already completed" }, { status: 409 });
+    }
+
+    // Charge credits (or the free trial) before dispatching the interviewer.
+    // Charged once per interview, so rejoining a dropped round is free.
+    try {
+        await convex.mutation(api.billing.reserveVoice, { interviewId: interviewId as Id<"interviews"> });
+    } catch (e) {
+        if (e instanceof ConvexError && (e.data as any)?.code === "NO_CREDITS") {
+            return NextResponse.json({ error: (e.data as any).message, code: "NO_CREDITS" }, { status: 402 });
+        }
+        console.error("Failed to reserve voice session:", e);
+        return NextResponse.json({ error: "Could not start the voice interview." }, { status: 500 });
     }
 
     const user = await currentUser();

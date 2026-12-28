@@ -62,7 +62,7 @@ export default defineAgent({
     const interview = (await convex.query(anyApi.voice.getInterviewForAgent, {
       interviewId,
       agentSecret,
-    })) as (InterviewContext & { status: string; round: RoundPlan | null }) | null;
+    })) as (InterviewContext & { status: string; round: RoundPlan | null; maxMinutes: number | null }) | null;
 
     if (!interview || interview.status === 'completed') {
       logger.warn({ interviewId }, 'interview not found or already completed');
@@ -77,7 +77,10 @@ export default defineAgent({
     };
     const sessionStartedAt = Date.now();
     const round = interview.round;
-    const maxMinutes = round ? Math.min(round.minutes, MAX_MINUTES_CAP) : LEGACY_MINUTES;
+    const roundMinutes = round ? Math.min(round.minutes, MAX_MINUTES_CAP) : LEGACY_MINUTES;
+    // The free trial caps the session (e.g. 5 minutes of a 30-minute round).
+    const isTrial = !!interview.maxMinutes && interview.maxMinutes < roundMinutes;
+    const maxMinutes = isTrial ? interview.maxMinutes! : roundMinutes;
     const usedSec = start.resumed ? start.usedSec : 0;
     const remainingSec = Math.max(30, maxMinutes * 60 - usedSec);
     logger.info({ interviewId, resumed: start.resumed, usedSec, maxMinutes }, 'session starting');
@@ -187,9 +190,12 @@ export default defineAgent({
     });
 
     // ---- Instructions ----
-    const baseInstructions = round
-      ? buildRoundInstructions(interview, round, candidateName)
-      : buildInstructions(interview, candidateName, maxMinutes);
+    const trialNote = isTrial
+      ? `\n\n# Free trial\nThis is a free ${maxMinutes}-minute trial of the round. Do a brief introduction and one main question with one or two follow-ups, then close the interview. Do not mention credits or pricing.`
+      : '';
+    const baseInstructions =
+      (round ? buildRoundInstructions(interview, round, candidateName) : buildInstructions(interview, candidateName, maxMinutes)) +
+      trialNote;
     let wrappingUp = false;
     const composeInstructions = (resumedNote = false) =>
       baseInstructions + (round ? phaseNote(round, currentPhase, resumedNote) : '') + (wrappingUp ? WRAP_UP_NOTE : '');

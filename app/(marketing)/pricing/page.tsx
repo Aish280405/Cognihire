@@ -4,16 +4,9 @@ import { headers } from "next/headers";
 import { Check, Coins, Infinity as InfinityIcon, Keyboard, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Glow } from "@/components/brand/Glow";
-import {
-  CHECKOUT_READY,
-  CREDIT_EXAMPLES,
-  CREDIT_MINUTES,
-  type Region,
-  formatPrice,
-  getPlans,
-  pricePerCredit,
-  regionForCountry,
-} from "@/lib/plans";
+import { CREDIT_EXAMPLES, CREDIT_MINUTES, formatPrice, getPlans, pricePerCredit, type PaidPlanId } from "@/lib/plans";
+import { checkoutEnabled, regionFromHeaders } from "@/lib/billing-server";
+import { BuyButton } from "@/components/billing/BuyButton";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
@@ -46,10 +39,9 @@ const FAQ = [
 
 export default async function PricingPage() {
   // The currency follows the visitor's country only. There is deliberately no manual switch.
-  const h = await headers();
-  const country = h.get("x-vercel-ip-country") ?? h.get("cf-ipcountry");
-  const region: Region = regionForCountry(country);
+  const region = regionFromHeaders(await headers());
   const plans = getPlans(region);
+  const CHECKOUT_READY = checkoutEnabled(region);
 
   return (
     <>
@@ -158,9 +150,7 @@ export default async function PricingPage() {
                     <Link href="/dashboard">{p.cta}</Link>
                   </Button>
                 ) : CHECKOUT_READY ? (
-                  <Button asChild className="w-full" variant={p.highlight ? "sky" : "default"}>
-                    <Link href={`/checkout?plan=${p.id}`}>{p.cta}</Link>
-                  </Button>
+                  <BuyButton planId={p.id as PaidPlanId} label={p.cta} highlight={p.highlight} />
                 ) : (
                   <Button className="w-full" variant={p.highlight ? "sky" : "default"} disabled>
                     Coming soon

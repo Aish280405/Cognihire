@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import axios from "axios";
-import { useMutation } from "convex/react";
+import Link from "next/link";
+import { useMutation, useQuery } from "convex/react";
 import {
   LiveKitRoom,
   RoomAudioRenderer,
@@ -12,7 +13,8 @@ import {
   useTrackVolume,
   useVoiceAssistant,
 } from "@livekit/components-react";
-import { ArrowLeft, Captions, CaptionsOff, Headphones, Mic, MicOff, Repeat2, Timer, Volume2, WifiOff } from "lucide-react";
+import { ArrowLeft, Captions, CaptionsOff, Coins, Headphones, Mic, MicOff, Repeat2, Timer, Volume2, WifiOff } from "lucide-react";
+import { CREDIT_MINUTES } from "@/lib/plans";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -42,7 +44,9 @@ export default function VoiceInterview({ interview, onCancel }: { interview: Int
   const [ended, setEnded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [finishing, setFinishing] = useState(false);
+  const [needsCredits, setNeedsCredits] = useState(false);
   const finishDroppedRound = useMutation(api.interviews.finishDroppedRound);
+  const wallet = useQuery(api.billing.getMyWallet);
   // Set when we tear the room down because of an error, so the resulting
   // disconnect isn't treated as the candidate finishing the interview.
   const failedRef = useRef(false);
@@ -73,11 +77,13 @@ export default function VoiceInterview({ interview, onCancel }: { interview: Int
   const start = async () => {
     setStarting(true);
     setError(null);
+    setNeedsCredits(false);
     failedRef.current = false;
     try {
       const res = await axios.post("/api/livekit-token", { interviewId: interview._id });
       setDetails(res.data);
     } catch (e: any) {
+      setNeedsCredits(e?.response?.data?.code === "NO_CREDITS");
       setError(e?.response?.data?.error || "Could not start the voice interview.");
     } finally {
       setStarting(false);
@@ -161,7 +167,17 @@ export default function VoiceInterview({ interview, onCancel }: { interview: Int
               </>
             )}
 
-            {error && <p className="mt-6 rounded-2xl bg-coral-soft px-4 py-3 text-[14px] text-coral-ink">{error}</p>}
+            {!rejoinable && <CostLine wallet={wallet} minutes={maxMinutes} alreadyPaid={!!interview.voiceCharge} />}
+            {error && (
+              <p className="mt-6 rounded-2xl bg-coral-soft px-4 py-3 text-[14px] text-coral-ink">
+                {error}{" "}
+                {needsCredits && (
+                  <Link href="/pricing" className="font-semibold underline">
+                    Get credits
+                  </Link>
+                )}
+              </p>
+            )}
             <div className="mt-8 flex flex-wrap gap-3">
               <Button variant="coral" size="lg" onClick={start} disabled={starting || finishing}>
                 {starting ? "Connecting…" : rejoinable ? "Rejoin →" : "Start voice interview →"}
@@ -206,6 +222,34 @@ export default function VoiceInterview({ interview, onCancel }: { interview: Int
       />
       <RoomAudioRenderer />
     </LiveKitRoom>
+  );
+}
+
+type Wallet = ReturnType<typeof useQuery<typeof api.billing.getMyWallet>>;
+
+/** What starting this round will use, shown before the candidate starts. */
+function CostLine({ wallet, minutes, alreadyPaid }: { wallet: Wallet; minutes: number; alreadyPaid: boolean }) {
+  if (!wallet || alreadyPaid) return null;
+  const needed = Math.max(1, Math.round(minutes / CREDIT_MINUTES));
+  let text: string;
+  let warn = false;
+  if (!wallet.enforced) text = "Free during early access.";
+  else if (wallet.credits >= needed) text = `Uses ${needed} ${needed === 1 ? "credit" : "credits"}. You have ${wallet.credits}.`;
+  else if (wallet.freeVoiceAvailable) text = `Uses your free ${wallet.freeVoiceMinutes}-minute trial (the round stops after ${wallet.freeVoiceMinutes} minutes).`;
+  else {
+    text = `This round needs ${needed} ${needed === 1 ? "credit" : "credits"}. You have ${wallet.credits}.`;
+    warn = true;
+  }
+  return (
+    <p className={cn("mt-6 flex items-center gap-2 text-[14px]", warn ? "text-coral-ink" : "text-sky-ink")}>
+      <Coins className="size-4 shrink-0" />
+      {text}
+      {warn && (
+        <Link href="/pricing" className="font-semibold underline">
+          Get credits
+        </Link>
+      )}
+    </p>
   );
 }
 

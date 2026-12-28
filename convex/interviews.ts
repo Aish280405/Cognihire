@@ -3,6 +3,7 @@ import { mutation, query, type MutationCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { ownsInterview, requireIdentity } from "./authHelpers";
 import { feedbackItemValidator, questionValidator, reportValidator, roundValidator } from "./validators";
+import { chargeText } from "./billing";
 
 async function getOwnedInterview(ctx: MutationCtx, interviewId: Id<"interviews">) {
     const identity = await requireIdentity(ctx);
@@ -103,8 +104,9 @@ export const submitAnswers = mutation({
         durationSec: v.optional(v.number()),
     },
     handler: async (ctx, args) => {
-        const { interview } = await getOwnedInterview(ctx, args.interviewId);
+        const { interview, identity } = await getOwnedInterview(ctx, args.interviewId);
         if (interview.status === "completed") throw new Error("Interview already completed");
+        if (!interview.textCharge) await chargeText(ctx, args.interviewId, identity.subject);
         await ctx.db.patch(args.interviewId, {
             answers: args.answers,
             mode: "text",

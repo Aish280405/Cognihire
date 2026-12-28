@@ -21,9 +21,6 @@ export function regionForCountry(country?: string | null): Region {
   return country.toUpperCase() === "IN" ? "IN" : "INTL";
 }
 
-// Flip to true once checkout is wired up.
-export const CHECKOUT_READY = false;
-
 /** 1 credit = 15 minutes of voice interview. */
 export const CREDIT_MINUTES = 15;
 
@@ -34,7 +31,21 @@ export const CREDIT_EXAMPLES = [
   { minutes: 60, credits: minutesToCredits(60), label: "Full company round", example: "An Amazon bar raiser, start to finish" },
 ];
 
-type PlanId = "free" | "starter" | "prep" | "sprint";
+export type PlanId = "free" | "starter" | "prep" | "sprint";
+export type PaidPlanId = Exclude<PlanId, "free">;
+export const PAID_PLAN_IDS: PaidPlanId[] = ["starter", "prep", "sprint"];
+
+// Free plan limits (enforced only when BILLING_ENFORCED=true on Convex).
+// Keep in sync with FREE_* in convex/billing.ts.
+export const FREE_VOICE_MINUTES = 5;
+export const FREE_TEXT_PER_MONTH = 2;
+
+/** What a pack adds to the buyer's wallet. Read on the server when a payment succeeds. */
+export const PLAN_GRANTS: Record<PaidPlanId, { credits: number; textInterviews: number; textUnlimited: boolean }> = {
+  starter: { credits: 4, textInterviews: 10, textUnlimited: false },
+  prep: { credits: 10, textInterviews: 25, textUnlimited: false },
+  sprint: { credits: 20, textInterviews: 0, textUnlimited: true },
+};
 
 export type Plan = {
   id: PlanId;

@@ -1,6 +1,8 @@
 "use client";
 
+import { useQuery } from "convex/react";
 import { Keyboard } from "lucide-react";
+import { api } from "@/convex/_generated/api";
 import { Orb } from "@/components/brand/Orb";
 import { NOT_AFFILIATED } from "@/lib/companies";
 import { roundLabel, type Round } from "@/lib/round";
@@ -18,6 +20,14 @@ export default function ModeChooser({
   round?: Round;
   onPick: (mode: "voice" | "text") => void;
 }) {
+  const wallet = useQuery(api.billing.getMyWallet);
+  const textLeft = wallet
+    ? !wallet.enforced
+      ? null
+      : wallet.textUnlimited
+        ? "Unlimited text interviews"
+        : `${wallet.freeTextLeft + wallet.textInterviews} text ${wallet.freeTextLeft + wallet.textInterviews === 1 ? "interview" : "interviews"} left`
+    : null;
   const counts = questions.reduce<Record<string, number>>((acc, q) => {
     acc[q.type] = (acc[q.type] ?? 0) + 1;
     return acc;
@@ -83,6 +93,7 @@ export default function ModeChooser({
             Type your answers one question at a time. Good for a quiet library or a first run.
           </p>
           <p className="mt-6 text-[14px] font-semibold text-sky-ink group-hover:underline">Start typing →</p>
+          {textLeft && <p className="mt-2 text-[12.5px] text-sky-ink/70">{textLeft}</p>}
         </button>
       </div>
     </div>

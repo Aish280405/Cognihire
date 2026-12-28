@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useMutation } from "convex/react";
+import { ConvexError } from "convex/values";
 import { ArrowLeft } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -75,7 +76,9 @@ export default function TextInterview({
       localStorage.removeItem(storageKey);
     } catch (e) {
       console.error(e);
-      setError("We couldn’t submit your answers. Please try again.");
+      // Out of text interviews (ConvexError from billing); otherwise a generic message.
+      const message = e instanceof ConvexError ? (e.data as { message?: string })?.message : null;
+      setError(message ?? "We couldn’t submit your answers. Please try again.");
       setSubmitting(false);
     }
   };

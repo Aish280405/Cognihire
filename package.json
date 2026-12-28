@@ -21,6 +21,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "convex": "^1.52.0",
+    "dodopayments": "^2.68.0",
     "framer-motion": "^12.23.26",
     "livekit-client": "^2.26.3",
     "livekit-server-sdk": "^2.21.0",
