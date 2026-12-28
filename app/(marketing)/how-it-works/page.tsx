@@ -66,7 +66,7 @@ const TIPS = [
 const FAQ = [
   {
     q: "Is it free?",
-    a: "Yes, you can start for free. Paid plans with more voice interviews are coming soon. See the pricing page for details.",
+    a: "Yes, you can start for free. For more voice practice, you’ll buy credits once (1 credit = 15 minutes), with no subscription. Credit packs are coming soon. See the pricing page for details.",
   },
   {
     q: "Which roles does it work for?",
