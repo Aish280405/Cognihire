@@ -135,6 +135,7 @@ export default function TextInterview({
           placeholder="Type your answer here. Aim for 4–6 sentences, with a concrete example."
           className="mt-6 min-h-52"
           value={answers[current] ?? ""}
+          maxLength={6000}
           onChange={(e) => update(e.target.value)}
         />
         <p className="mt-2 text-right text-[12px] text-subtle">{(answers[current] ?? "").trim().split(/\s+/).filter(Boolean).length} words</p>

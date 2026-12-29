@@ -2,6 +2,8 @@ import { ConvexError, v } from "convex/values";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { ownsInterview, requireIdentity } from "./authHelpers";
+import { assertServer } from "./serverAuth";
+import { consumeLimit } from "./rateLimits";
 
 // Keep in sync with lib/plans.ts.
 const FREE_VOICE_MINUTES = 5;
@@ -11,12 +13,6 @@ const CREDIT_MINUTES = 15;
 /** Billing is only enforced when the Convex env var BILLING_ENFORCED is "true" (off during early access). */
 function billingEnforced() {
     return process.env.BILLING_ENFORCED === "true";
-}
-
-/** Called by our Next.js webhook route. Guarded by the BILLING_SECRET env var (same value on both sides). */
-function assertServer(secret: string) {
-    const expected = process.env.BILLING_SECRET;
-    if (!expected || secret !== expected) throw new Error("Unauthorized");
 }
 
 const monthKey = (ts = Date.now()) => new Date(ts).toISOString().slice(0, 7);
@@ -161,6 +157,8 @@ export const reserveVoice = mutation({
         const interview = await ctx.db.get(args.interviewId);
         if (!interview || !ownsInterview(interview, identity)) throw new ConvexError({ code: "NOT_FOUND", message: "Interview not found" });
         if (interview.status === "completed") throw new ConvexError({ code: "COMPLETED", message: "Interview already completed" });
+        // Every call dispatches a voice agent, so it's rate limited even when it's free (rejoins).
+        await consumeLimit(ctx, identity.subject, "voice");
         if (interview.voiceCharge) return interview.voiceCharge;
 
         const minutes = interview.round?.minutes ?? 20;

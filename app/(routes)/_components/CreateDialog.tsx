@@ -2,10 +2,8 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import axios from "axios";
-import { useMutation } from "convex/react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { api } from "@/convex/_generated/api";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -40,7 +38,6 @@ export default function CreateDialog({
   const [loading, setLoading] = useState(false);
   const [line, setLine] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const createInterview = useMutation(api.interviews.createInterview);
   const router = useRouter();
 
   useEffect(() => {
@@ -71,13 +68,9 @@ export default function CreateDialog({
     if (jobTitle.trim()) data.append("jobTitle", jobTitle.trim());
     if (jobDescription.trim()) data.append("jobDescription", jobDescription.trim());
     try {
+      // The server plans the round and saves the interview, then returns its id.
       const res = await axios.post("/api/generate_interview_ques", data);
-      const interviewId = await createInterview({
-        jobTitle: jobTitle.trim() || undefined,
-        jobDescription: jobDescription.trim() || undefined,
-        questions: res.data.questions,
-        round: res.data.round,
-      });
+      const interviewId: string = res.data.interviewId;
       setOpen(false);
       reset();
       router.push(`/interview/${interviewId}${preferredMode ? `?mode=${preferredMode}` : ""}`);

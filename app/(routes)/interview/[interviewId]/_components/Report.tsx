@@ -34,7 +34,6 @@ const SKILLS = [
 
 export default function Report({ interview }: { interview: Interview }) {
   const router = useRouter();
-  const saveFeedback = useMutation(api.interviews.saveFeedback);
   const practiceAgain = useMutation(api.interviews.practiceAgain);
   const [generating, setGenerating] = useState(false);
   const [genError, setGenError] = useState<string | null>(null);
@@ -49,20 +48,18 @@ export default function Report({ interview }: { interview: Interview }) {
     setGenerating(true);
     setGenError(null);
     try {
-      const res = await axios.post("/api/generate_feedback", {
-        questions: interview.questions,
-        jobTitle: interview.jobTitle,
-        ...(interview.round ? { round: interview.round } : {}),
-        ...(isVoice ? { transcript: interview.transcript ?? [] } : { answers: interview.answers ?? [] }),
-      });
-      await saveFeedback({
-        interviewId: interview._id as Id<"interviews">,
-        feedback: res.data.feedback,
-        report: res.data.report,
-      });
+      // The server scores the stored answers and saves the report; the live query then shows it.
+      await axios.post("/api/generate_feedback", { interviewId: interview._id });
     } catch (e: any) {
       console.error(e);
-      setGenError(e?.response?.status === 422 ? "There weren’t any answers to score in this interview." : "We couldn’t generate your feedback.");
+      const status = e?.response?.status;
+      setGenError(
+        status === 422
+          ? "There weren’t any answers to score in this interview."
+          : status === 429
+            ? e.response.data?.error ?? "Too many requests. Please try again later."
+            : "We couldn’t generate your feedback."
+      );
     } finally {
       setGenerating(false);
     }

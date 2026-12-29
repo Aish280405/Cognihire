@@ -69,4 +69,11 @@ export default defineSchema({
         createdAt:v.number(),
         refundedAt:v.optional(v.number()),
     }).index("by_paymentId", ["paymentId"]).index("by_userId", ["userId"]),
+
+    // Per-user usage counters for expensive actions (AI calls, voice sessions). See convex/rateLimits.ts.
+    rateLimits:defineTable({
+        key:v.string(), // "<userId>:<kind>:<windowMs>"
+        windowStart:v.number(),
+        count:v.number(),
+    }).index("by_key", ["key"]),
 })

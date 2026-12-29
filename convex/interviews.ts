@@ -1,9 +1,10 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { mutation, query, type MutationCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { ownsInterview, requireIdentity } from "./authHelpers";
 import { feedbackItemValidator, questionValidator, reportValidator, roundValidator } from "./validators";
 import { chargeText } from "./billing";
+import { assertServer } from "./serverAuth";
 
 async function getOwnedInterview(ctx: MutationCtx, interviewId: Id<"interviews">) {
     const identity = await requireIdentity(ctx);
@@ -14,15 +15,29 @@ async function getOwnedInterview(ctx: MutationCtx, interviewId: Id<"interviews">
     return { interview, identity };
 }
 
-export const createInterview = mutation({
+// Limits on what a candidate can store. They keep AI prompts and documents a sane size.
+const MAX_ANSWER_CHARS = 6_000;
+const MAX_QUESTIONS = 30;
+
+/**
+ * Creates an interview from the plan /api/generate_interview_ques just generated.
+ * Server-only (SERVER_SECRET), so the questions and round instructions the voice agent
+ * reads always come from our server, never from the browser.
+ */
+export const createFromServer = mutation({
     args: {
+        secret: v.string(),
         jobTitle: v.optional(v.string()),
         jobDescription: v.optional(v.string()),
         questions: v.array(questionValidator),
         round: v.optional(roundValidator),
     },
     handler: async (ctx, args) => {
+        assertServer(args.secret);
         const identity = await requireIdentity(ctx);
+        if (args.questions.length === 0 || args.questions.length > MAX_QUESTIONS) {
+            throw new Error("Invalid question plan");
+        }
         if (args.round) {
             const total = args.round.phases.reduce((s, p) => s + p.minutes, 0);
             const indexes = args.round.phases.flatMap((p) => p.questionIndexes);
@@ -106,6 +121,15 @@ export const submitAnswers = mutation({
     handler: async (ctx, args) => {
         const { interview, identity } = await getOwnedInterview(ctx, args.interviewId);
         if (interview.status === "completed") throw new Error("Interview already completed");
+        const seen = new Set<number>();
+        for (const a of args.answers) {
+            const valid = Number.isInteger(a.questionIndex) && a.questionIndex >= 0 && a.questionIndex < interview.questions.length;
+            if (!valid || seen.has(a.questionIndex)) throw new Error("Invalid answers");
+            if (a.answer.length > MAX_ANSWER_CHARS) {
+                throw new ConvexError({ code: "TOO_LONG", message: `Each answer can be up to ${MAX_ANSWER_CHARS.toLocaleString("en-US")} characters.` });
+            }
+            seen.add(a.questionIndex);
+        }
         if (!interview.textCharge) await chargeText(ctx, args.interviewId, identity.subject);
         await ctx.db.patch(args.interviewId, {
             answers: args.answers,
@@ -134,17 +158,24 @@ export const finishDroppedRound = mutation({
     },
 });
 
-export const saveFeedback = mutation({
+/**
+ * Saves the AI report. Server-only (SERVER_SECRET): /api/generate_feedback builds the report
+ * from the answers and transcript stored here, so a candidate can't write their own score.
+ * A report is written once; it can't be replaced afterwards.
+ */
+export const saveFeedbackFromServer = mutation({
     args: {
+        secret: v.string(),
         interviewId: v.id("interviews"),
         feedback: v.array(feedbackItemValidator),
-        report: v.optional(reportValidator),
+        report: reportValidator,
     },
     handler: async (ctx, args) => {
-        await getOwnedInterview(ctx, args.interviewId);
-        await ctx.db.patch(args.interviewId, {
-            feedback: args.feedback,
-            ...(args.report ? { report: args.report } : {}),
-        });
+        assertServer(args.secret);
+        const { interview } = await getOwnedInterview(ctx, args.interviewId);
+        if (interview.status !== "completed") throw new Error("Interview isn't finished");
+        if (interview.feedback?.length) return { saved: false };
+        await ctx.db.patch(args.interviewId, { feedback: args.feedback, report: args.report });
+        return { saved: true };
     },
 });

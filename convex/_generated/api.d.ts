@@ -11,6 +11,8 @@
 import type * as authHelpers from "../authHelpers.js";
 import type * as billing from "../billing.js";
 import type * as interviews from "../interviews.js";
+import type * as rateLimits from "../rateLimits.js";
+import type * as serverAuth from "../serverAuth.js";
 import type * as users from "../users.js";
 import type * as validators from "../validators.js";
 import type * as voice from "../voice.js";
@@ -25,6 +27,8 @@ declare const fullApi: ApiFromModules<{
   authHelpers: typeof authHelpers;
   billing: typeof billing;
   interviews: typeof interviews;
+  rateLimits: typeof rateLimits;
+  serverAuth: typeof serverAuth;
   users: typeof users;
   validators: typeof validators;
   voice: typeof voice;

@@ -8,7 +8,7 @@ import { dodo } from "@/lib/billing-server";
 // Returning a non-2xx makes Dodo retry, so errors that a retry could fix return 500.
 export async function POST(request: NextRequest) {
   const client = dodo();
-  const secret = process.env.BILLING_SECRET;
+  const secret = process.env.SERVER_SECRET;
   if (!client || !process.env.DODO_PAYMENTS_WEBHOOK_KEY || !secret) {
     console.error("Dodo webhook is not configured");
     return NextResponse.json({ error: "Not configured" }, { status: 500 });

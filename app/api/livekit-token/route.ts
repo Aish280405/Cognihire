@@ -57,6 +57,9 @@ export async function POST(request: NextRequest) {
         if (e instanceof ConvexError && (e.data as any)?.code === "NO_CREDITS") {
             return NextResponse.json({ error: (e.data as any).message, code: "NO_CREDITS" }, { status: 402 });
         }
+        if (e instanceof ConvexError && (e.data as any)?.code === "RATE_LIMITED") {
+            return NextResponse.json({ error: (e.data as any).message, code: "RATE_LIMITED" }, { status: 429 });
+        }
         console.error("Failed to reserve voice session:", e);
         return NextResponse.json({ error: "Could not start the voice interview." }, { status: 500 });
     }
