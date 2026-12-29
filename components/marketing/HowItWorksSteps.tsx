@@ -32,7 +32,7 @@ function ResumeArt() {
         <div className="mt-1.5 h-1 w-12 rounded-full bg-border" />
       </div>
       <span className="absolute right-6 bottom-5 rounded-full bg-ink px-3 py-1 text-[11px] font-semibold text-paper dark:bg-paper dark:text-ink">
-        10 questions
+        15–60 min
       </span>
       <svg viewBox="0 0 24 24" className="absolute top-5 right-10 size-6 text-coral" fill="currentColor" aria-hidden="true">
         <path d="M12 0 L14.5 9.5 L24 12 L14.5 14.5 L12 24 L9.5 14.5 L0 12 L9.5 9.5 Z" />

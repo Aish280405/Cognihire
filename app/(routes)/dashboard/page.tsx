@@ -186,7 +186,7 @@ export default function Dashboard() {
           <p className="mt-2 text-[15px] text-muted-foreground">
             {stats && stats.thisWeek > 0
               ? `You’ve practiced ${stats.thisWeek} ${stats.thisWeek === 1 ? "time" : "times"} this week. Nice momentum.`
-              : "Ready for a practice round? It takes about twenty minutes."}
+              : "Ready for a practice round? Pick 15, 30 or 60 minutes."}
           </p>
         </div>
         <CreateDialog
@@ -215,7 +215,7 @@ export default function Dashboard() {
           <div className="relative max-w-sm">
             <p className="font-mono text-[11px] tracking-[0.18em] text-white/80">READY WHEN YOU ARE</p>
             <h2 className="font-display mt-3 text-[32px] leading-tight">Try a voice interview</h2>
-            <p className="mt-2 text-[15px] text-white/90">Talk through 10 questions built from your resume.</p>
+            <p className="mt-2 text-[15px] text-white/90">A 15, 30 or 60-minute round, with questions built from your resume.</p>
             <CreateDialog
               preferredMode="voice"
               trigger={<Button size="lg" className="mt-6 bg-paper text-ink hover:bg-paper/90">Start voice interview →</Button>}

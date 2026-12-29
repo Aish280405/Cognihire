@@ -96,7 +96,7 @@ export default function Home() {
           <div className="relative">
             <p className="font-mono text-xs tracking-[0.2em] text-sky-ink">HOW IT WORKS</p>
             <h2 className="font-display mt-3 text-4xl sm:text-[46px]">
-              Three steps. <em className="text-sky-ink/70">About twenty minutes.</em>
+              Three steps. <em className="text-sky-ink/70">15 to 60 minutes.</em>
             </h2>
             <div className="mt-10">
               <HowItWorksSteps />

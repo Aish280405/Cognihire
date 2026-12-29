@@ -7,7 +7,7 @@ import { StickyNote } from "@/components/brand/StickyNote";
 
 export const metadata: Metadata = {
   title: "How it works",
-  description: "From resume to feedback report in about twenty minutes. Here's exactly what happens in a Cognihire mock interview.",
+  description: "From resume to feedback report in as little as fifteen minutes. Here's exactly what happens in a Cognihire mock interview.",
 };
 
 const STEPS = [
@@ -106,7 +106,7 @@ export default function HowItWorksPage() {
         <Glow color="butter" className="top-10 right-1/4 size-64" />
         <p className="relative font-mono text-xs tracking-[0.2em] text-coral">HOW IT WORKS</p>
         <h1 className="font-display relative mt-4 text-[42px] leading-[1.05] sm:text-6xl">
-          From resume to report in <em className="marker text-coral">about twenty minutes.</em>
+          From resume to report in <em className="marker text-coral">as little as fifteen minutes.</em>
         </h1>
         <p className="relative mx-auto mt-6 max-w-2xl text-[17px] leading-relaxed text-muted-foreground">
           Here’s exactly what happens in a Cognihire mock interview, what you’ll be asked, and how to get the most out of it.
