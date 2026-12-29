@@ -11,6 +11,7 @@ import { ScoreRing } from "@/components/brand/ScoreRing";
 import { Glow } from "@/components/brand/Glow";
 import CreateDialog from "../_components/CreateDialog";
 import Empty from "./Empty";
+import PrepTips from "./PrepTips";
 import { dashboardStats, formatDate, formatDuration, interviewScore, type Interview } from "@/lib/interview-stats";
 import { canRejoin, roundLabel } from "@/lib/round";
 import { cn } from "@/lib/utils";
@@ -257,6 +258,9 @@ export default function Dashboard() {
           suffix={stats?.streak === 1 ? "day" : "days"}
         />
       </div>
+
+      {/* PREP PLAN */}
+      {interviews && <PrepTips interviews={interviews} />}
 
       {/* RECENT */}
       <div className="relative mt-12 flex flex-wrap items-center justify-between gap-4">
